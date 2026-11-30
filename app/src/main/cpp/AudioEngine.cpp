@@ -1,0 +1,229 @@
+#include "AudioEngine.h"
+
+#include <android/log.h>
+
+#include <chrono>
+#include <thread>
+
+namespace ecunl {
+
+namespace {
+constexpr const char* kLogTag = "ECUNL";
+constexpr int32_t kPreferredSampleRate = 48000;
+constexpr int32_t kFramesPerCallback = 192;
+constexpr int32_t kChannelCount = 2;
+}  // namespace
+
+AudioEngine::~AudioEngine() {
+    stop();
+}
+
+bool AudioEngine::start() {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+
+    if (stream_) {
+        return true;
+    }
+
+    desired_.store(true, std::memory_order_release);
+
+    const bool opened =
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Exclusive, kPreferredSampleRate) ||
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, kPreferredSampleRate) ||
+        openStream(oboe::AudioApi::Unspecified, oboe::SharingMode::Shared, 0);
+
+    if (!opened || !stream_) {
+        running_.store(false, std::memory_order_release);
+        setLastError("No audio stream could be opened");
+        return false;
+    }
+
+    const int32_t rate = stream_->getSampleRate();
+    sampleRate_.store(rate, std::memory_order_relaxed);
+    framesPerBurst_.store(stream_->getFramesPerBurst(), std::memory_order_relaxed);
+    backend_.store(static_cast<int32_t>(stream_->getAudioApi()), std::memory_order_relaxed);
+
+    chain_.prepare(static_cast<double>(rate));
+    chain_.setMuted(false);
+    chain_.setRunning(true);
+
+    const oboe::Result result = stream_->requestStart();
+    if (result != oboe::Result::OK) {
+        setLastError(std::string("requestStart failed: ") + oboe::convertToText(result));
+        closeStreamLocked();
+        running_.store(false, std::memory_order_release);
+        return false;
+    }
+
+    running_.store(true, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                        "Audio started: %.0f Hz, burst %d, api %d, latency ~%.1f ms",
+                        static_cast<double>(rate), stream_->getFramesPerBurst(),
+                        static_cast<int32_t>(stream_->getAudioApi()), latencyMs());
+    return true;
+}
+
+void AudioEngine::stop() {
+    std::lock_guard<std::mutex> lock(controlMutex_);
+    desired_.store(false, std::memory_order_release);
+
+    if (!stream_) {
+        running_.store(false, std::memory_order_release);
+        return;
+    }
+
+    chain_.setRunning(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(190));
+
+    stream_->requestStop();
+    closeStreamLocked();
+    running_.store(false, std::memory_order_release);
+}
+
+bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate) {
+    oboe::AudioStreamBuilder builder;
+    builder.setDirection(oboe::Direction::Output)
+        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setSharingMode(sharing)
+        ->setFormat(oboe::AudioFormat::Float)
+        ->setChannelCount(kChannelCount)
+        ->setUsage(oboe::Usage::Media)
+        ->setContentType(oboe::ContentType::Music)
+        ->setFramesPerDataCallback(kFramesPerCallback)
+        ->setDataCallback(this)
+        ->setErrorCallback(this)
+        ->setAudioApi(api)
+        ->setChannelConversionAllowed(true)
+        ->setFormatConversionAllowed(true);
+
+    if (sampleRate > 0) {
+        builder.setSampleRate(sampleRate);
+    }
+
+    std::shared_ptr<oboe::AudioStream> stream;
+    const oboe::Result result = builder.openStream(stream);
+    if (result != oboe::Result::OK || !stream) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag, "openStream(api %d, sharing %d) failed: %s",
+                            static_cast<int>(api), static_cast<int>(sharing),
+                            oboe::convertToText(result));
+        return false;
+    }
+
+    stream_ = stream;
+    return true;
+}
+
+void AudioEngine::closeStreamLocked() {
+    if (stream_) {
+        stream_->close();
+        stream_.reset();
+    }
+    framesPerBurst_.store(0, std::memory_order_relaxed);
+}
+
+void AudioEngine::setParam(int id, float value) {
+    switch (id) {
+        case kParamSineHz:
+            chain_.setSineFrequency(value);
+            break;
+        case kParamSineLevel:
+            chain_.setSineLevel(value);
+            break;
+        case kParamNoiseLevel:
+            chain_.setNoiseLevel(value);
+            break;
+        case kParamMasterDb:
+            chain_.setMasterGainDb(value);
+            break;
+        case kParamCeilingDb:
+            chain_.setCeilingDb(value);
+            break;
+        default:
+            break;
+    }
+}
+
+void AudioEngine::setMuted(bool muted) {
+    muted_.store(muted, std::memory_order_relaxed);
+    chain_.setMuted(muted);
+}
+
+oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
+                                                   void* audioData,
+                                                   int32_t numFrames) {
+    auto* output = static_cast<float*>(audioData);
+    chain_.render(output, numFrames, kChannelCount);
+
+    rms_[0].store(chain_.rms(0), std::memory_order_relaxed);
+    rms_[1].store(chain_.rms(1), std::memory_order_relaxed);
+    peak_[0].store(chain_.peak(0), std::memory_order_relaxed);
+    peak_[1].store(chain_.peak(1), std::memory_order_relaxed);
+
+    if (stream != nullptr) {
+        const int32_t xruns = stream->getXRunCount();
+        if (xruns >= 0) {
+            underruns_.store(xruns, std::memory_order_relaxed);
+        }
+    }
+
+    return oboe::DataCallbackResult::Continue;
+}
+
+bool AudioEngine::onError(oboe::AudioStream* /*stream*/, oboe::Result error) {
+    setLastError(std::string("Audio error: ") + oboe::convertToText(error));
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Audio error: %s", oboe::convertToText(error));
+    return false;
+}
+
+void AudioEngine::onErrorAfterClose(oboe::AudioStream* /*stream*/, oboe::Result error) {
+    __android_log_print(ANDROID_LOG_WARN, kLogTag, "Stream disconnected (%s), recovering",
+                        oboe::convertToText(error));
+
+    if (!desired_.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (recovering_.exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(controlMutex_);
+        stream_.reset();
+        running_.store(false, std::memory_order_release);
+    }
+
+    const bool restarted = start();
+    if (!restarted) {
+        setLastError("Audio route changed and the stream could not be reopened");
+    }
+    recovering_.store(false, std::memory_order_release);
+}
+
+float AudioEngine::rms(int channel) const {
+    return rms_[channel == 0 ? 0 : 1].load(std::memory_order_relaxed);
+}
+
+float AudioEngine::peak(int channel) const {
+    return peak_[channel == 0 ? 0 : 1].load(std::memory_order_relaxed);
+}
+
+float AudioEngine::latencyMs() const {
+    const int32_t rate = sampleRate_.load(std::memory_order_relaxed);
+    const int32_t burst = framesPerBurst_.load(std::memory_order_relaxed);
+    if (rate <= 0 || burst <= 0) {
+        return 0.0f;
+    }
+    return (1000.0f * static_cast<float>(burst) * 2.0f) / static_cast<float>(rate);
+}
+
+std::string AudioEngine::lastError() const {
+    std::lock_guard<std::mutex> lock(errorMutex_);
+    return lastError_;
+}
+
+void AudioEngine::setLastError(const std::string& message) {
+    std::lock_guard<std::mutex> lock(errorMutex_);
+    lastError_ = message;
+}
+
+}  // namespace ecunl

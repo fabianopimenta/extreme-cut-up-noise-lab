@@ -1,0 +1,23 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+.cxx/
+.externalNativeBuild/
+local.properties
+captures/
+*.apk
+*.aab
+*.iml
+.idea/
+
+# Native
+app/src/main/cpp/third_party/
+build-host/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
