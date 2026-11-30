@@ -8,7 +8,7 @@ Cada fase só avança quando a anterior cumprir o critério de aceitação e com
 - Git, GitHub CLI, JDK 17, NDK 27, CMake 3.22.1, SDK 36.
 - CI com testes de host e build Android.
 
-## Fase 1 — Fundação ✅ (a validar no primeiro CI)
+## Fase 1 — Fundação ✅ (validada no CI)
 
 - Oboe/AAudio com fallback, 48 kHz/192 frames, float32 estéreo.
 - SignalChain com fontes de teste, ganho, fade, limiter e medidores.
@@ -17,6 +17,8 @@ Cada fase só avança quando a anterior cumprir o critério de aceitação e com
 - Testes DSP no host e teste Kotlin.
 
 **Critério:** a app abre, inicia e encerra o motor; 60 s sem falhas; APK como artifact.
+
+Confirmado no CI (run `46488281824`): testes DSP no host e `assembleDebug` verdes, APK publicado como artifact. Falta a validação acústica num aparelho físico (ver `TESTING.md`).
 
 ## Fase 2 — Motor sonoro
 

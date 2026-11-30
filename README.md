@@ -18,7 +18,7 @@ Instrumento virtual autónomo de **Cut-up Harsh Noise** para Android. Não é um
 | Seis modos artísticos | Fase 5 |
 | Gravação/exportação WAV | Fase 2 |
 | Validação em dispositivo físico | pendente |
-| CI GitHub Actions | configurado, aguarda primeiro push |
+| CI GitHub Actions | verde: testes DSP + APK como artifact |
 
 ## O que a Fase 1 prova
 
