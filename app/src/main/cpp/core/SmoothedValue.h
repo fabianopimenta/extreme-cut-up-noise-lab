@@ -27,8 +27,18 @@ public:
     float current() const { return current_; }
 
     float next() {
-        current_ += (target_ - current_) * coefficient_;
-        if (std::fabs(target_ - current_) < 1.0e-6f) {
+        const float diff = target_ - current_;
+        // Abaixo deste valor o alvo e' inaudivel em qualquer ganho; assenta
+        // exatamente para que settled() seja determinista.
+        if (std::fabs(diff) < kEpsilon) {
+            current_ = target_;
+            return current_;
+        }
+        const float previous = current_;
+        current_ += diff * coefficient_;
+        // Num float de 32 bits o incremento pode ficar abaixo da resolucao do
+        // valor atual e o smoother ficaria preso para sempre a meio caminho.
+        if (current_ == previous) {
             current_ = target_;
         }
         return current_;
@@ -37,6 +47,7 @@ public:
     bool settled() const { return current_ == target_; }
 
 private:
+    static constexpr float kEpsilon = 1.0e-6f;
     float coefficient_ = 0.001f;
     float current_ = 0.0f;
     float target_ = 0.0f;
