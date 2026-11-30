@@ -160,9 +160,10 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
     peak_[1].store(chain_.peak(1), std::memory_order_relaxed);
 
     if (stream != nullptr) {
-        const int32_t xruns = stream->getXRunCount();
-        if (xruns >= 0) {
-            underruns_.store(xruns, std::memory_order_relaxed);
+        // Leitura atomica no backend; nao bloqueia nem aloca.
+        const oboe::ResultWithValue<int32_t> xruns = stream->getXRunCount();
+        if (xruns) {
+            underruns_.store(xruns.value(), std::memory_order_relaxed);
         }
     }
 

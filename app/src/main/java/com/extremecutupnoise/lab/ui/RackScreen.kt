@@ -2,6 +2,7 @@ package com.extremecutupnoise.lab.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -569,6 +570,6 @@ private fun dbLabel(linear: Float): String {
 private fun Modifier.androidxClickable(onClick: () -> Unit): Modifier =
     this.then(
         Modifier.pointerInput(onClick) {
-            androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+            detectTapGestures { onClick() }
         },
     )

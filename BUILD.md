@@ -8,7 +8,9 @@
 | Gradle | 8.14.3 (wrapper) |
 | Android Gradle Plugin | 8.13.2 |
 | Kotlin | 2.2.21 |
-| Compose BOM | 2026.11.01 |
+| Compose BOM | 2025.06.01 |
+| Activity Compose | 1.10.1 |
+| Lifecycle | 2.9.1 |
 | compileSdk / targetSdk | 36 |
 | minSdk | 29 |
 | NDK | 27.0.12077973 |
@@ -16,6 +18,8 @@
 | Oboe | 1.11.2 (FetchContent, tag fixa) |
 
 Todas as dependências estão em `gradle/libs.versions.toml`. Não usar versões flutuantes.
+
+> **Nota:** as versões de Compose de 2026 exigem AGP 9.1+ e `compileSdk 37`. Enquanto o projeto estiver em AGP 8.13/compileSdk 36, o BOM fica em 2025.06.01. A migração para AGP 9 será feita numa fase própria, com o CI verde antes e depois.
 
 ## Requisitos
 

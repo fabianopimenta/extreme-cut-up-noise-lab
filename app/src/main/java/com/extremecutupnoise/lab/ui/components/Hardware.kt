@@ -3,6 +3,7 @@ package com.extremecutupnoise.lab.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -297,7 +298,7 @@ fun TransportButton(
             .border(1.dp, if (active) accent else Ecunl.MetalLine, RoundedCornerShape(4.dp))
             .semantics { this.contentDescription = contentDescription }
             .pointerInput(onClick) {
-                androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+                detectTapGestures { onClick() }
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -389,7 +390,7 @@ fun NavItem(
             .background(if (active) Color(0xFF171A16) else Color.Transparent)
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                androidx.compose.foundation.gestures.detectTapGestures { onClick() }
+                detectTapGestures { onClick() }
             }
             .padding(vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
