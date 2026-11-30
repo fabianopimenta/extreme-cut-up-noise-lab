@@ -1,6 +1,6 @@
 # REFERÊNCIA — *Sickness* e o rig Eurorack
 
-Este documento preserva os dados do PDF `Rig Eurorack para Harsh Noise Wall – projeto completo` (em `docs/reference/`). Serve de alvo mensurável para o preset `SICKNESS — DENSE WALL REFERENCE`, não de promessa de reprodução.
+Este documento preserva os dados do PDF `Rig Eurorack para Harsh Noise Wall – projeto completo`, fornecido no início do projeto e transcrito aqui porque o original não estava disponível para arquivo no repositório. Serve de alvo mensurável para o preset `SICKNESS — DENSE WALL REFERENCE`, não de promessa de reprodução.
 
 ## Métricas documentadas
 

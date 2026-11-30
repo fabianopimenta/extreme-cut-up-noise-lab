@@ -60,7 +60,7 @@ Detalhes em [BUILD.md](BUILD.md).
 - [ROADMAP.md](ROADMAP.md) — fases
 - [docs/REFERENCE.md](docs/REFERENCE.md) — métricas do áudio *Sickness* e limitações
 - [docs/VISUAL.md](docs/VISUAL.md) — sistema visual
-- [docs/reference/](docs/reference/) — PDFs originais
+- [docs/reference/](docs/reference/) — origem e estado dos PDFs de referência
 
 ## Segurança
 
