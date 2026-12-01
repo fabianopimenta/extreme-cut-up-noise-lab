@@ -70,7 +70,7 @@ O `AudioController` pertence a `EcunlApp` (a `Application`), não à Activity: o
 | `nativePanic` | corte imediato (zera ganho e envelope do limiter) |
 | `nativeRms` / `nativePeak` | leitura de medidores |
 | `nativeSampleRate` / `nativeFramesPerBurst` | informação do stream |
-| `nativeBackend` | 1 = AAudio, 2 = OpenSL ES |
+| `nativeBackend` | valor de `oboe::AudioApi`: 1 = OpenSL ES, 2 = AAudio (a enumeração não é a intuitiva) |
 | `nativeLatencyMs` | estimativa 2 × burst / taxa |
 | `nativeLastError` | última falha legível |
 | `nativeOpenLog` | registo das tentativas de abertura do stream |

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.extremecutupnoise.lab.audio.AudioController
+import com.extremecutupnoise.lab.audio.NativeEngine
 import com.extremecutupnoise.lab.audio.EngineUiState
 import com.extremecutupnoise.lab.ui.components.Knob
 import com.extremecutupnoise.lab.ui.components.LevelMeter
@@ -478,8 +479,8 @@ private fun ModeBar() {
 @Composable
 private fun StatusStrip(state: EngineUiState) {
     val backend = when (state.backend) {
-        1 -> "AAUDIO"
-        2 -> "OPENSL"
+        NativeEngine.BACKEND_AAUDIO -> "AAUDIO"
+        NativeEngine.BACKEND_OPENSL -> "OPENSL"
         else -> "—"
     }
     Row(
@@ -533,9 +534,9 @@ private fun InfoDialog(state: EngineUiState, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Sample rate: ${state.sampleRate} Hz", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                Text("Frames por callback: ${state.burst}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                Text("Latência estimada: ${String.format("%.1f", state.latencyMs)} ms", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                Text("Backend: ${if (state.backend == 1) "AAudio" else if (state.backend == 2) "OpenSL ES" else "não aberto"}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text("Frames por callback: ${if (state.burst == 0) "— (motor parado)" else state.burst.toString()}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text("Latência estimada: ${if (state.burst == 0) "—" else String.format("%.1f ms", state.latencyMs)}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                Text("Backend: ${NativeEngine.backendName(state.backend)}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("Underruns: ${state.underruns}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 if (state.openLog.isNotEmpty()) {
                     Text("Abertura: ${state.openLog}", color = Ecunl.TextDim, fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)

@@ -99,6 +99,18 @@ class NativeEngine : AutoCloseable {
         const val PARAM_MASTER_DB = 3
         const val PARAM_CEILING_DB = 4
 
+        // Valores de oboe::AudioApi: Unspecified = 0, OpenSLES = 1, AAudio = 2.
+        const val BACKEND_UNSPECIFIED = 0
+        const val BACKEND_OPENSL = 1
+        const val BACKEND_AAUDIO = 2
+
+        /** Nome legivel do backend a partir do valor de oboe::AudioApi. */
+        fun backendName(backend: Int): String = when (backend) {
+            BACKEND_AAUDIO -> "AAudio"
+            BACKEND_OPENSL -> "OpenSL ES"
+            else -> "não aberto"
+        }
+
         init {
             System.loadLibrary("ecunl")
         }
