@@ -1,30 +1,49 @@
 # DSP MODULES
 
-Estado honesto por módulo. "Implementado" significa que processa áudio e tem teste ou verificação prevista; "planeado" significa que não existe código de produção.
+Estado honesto por módulo. "Implementado" significa que processa áudio e tem teste no host; "planeado" significa que não existe código de produção.
 
-## Fase 1 — implementado
+## Fase 2 — implementado
 
 | Módulo | Ficheiro | Função | Teste |
 |---|---|---|---|
-| SineOscillator | `core/SineOscillator.h` | seno 20–2000 Hz, fase contínua | frequência por zero-crossings |
-| WhiteNoise | `core/WhiteNoise.h` | ruído uniforme xorshift32, determinístico | limites e RMS |
-| SmoothedValue | `core/SmoothedValue.h` | suavização one-pole de parâmetros | convergência |
+| NoisePlethora | `core/NoisePlethora.h` | branco, rosa (Kellet) e castanho; gate de densidade com grãos de 2–18 ms; xorshift32 determinístico | limites/RMS por cor, inclinação espectral por cruzamentos, gate |
+| ExtremeBass | `core/ExtremeBass.h` | senoide 30–150 Hz com FM a 1,5× e 2.º/3.º harmónicos, saturada em `tanh` | frequência por cruzamentos, saída limitada a ±1 |
+| Svf | `core/Filters.h` | filtro de variável de estado TPT: LP/BP/HP, Q 0,5–24 | atenuação LP/HP e ganho BP no centro |
+| OnePole | `core/Filters.h` | um pólo para tilt e remoção de DC | (usado por módulos futuros) |
+| FormantBank | `core/Filters.h` | três passa-banda em paralelo, morfose A→E→I→O→U | estabilidade em 1 s de varrimento |
+| Distortion | `core/Distortion.h` | seis modelos: clean, soft, hard, fold, assimétrico, crush (bits + taxa) | finitude e limites, compressão de picos |
+| Analyzer | `core/Analyzer.h` | RMS/pico L/R, envelope, correlação, densidade de transientes, 12 bandas log 40 Hz–16 kHz | banda dominante a 800 Hz, correlação ±1 |
 | Limiter | `core/Limiter.h` | brickwall, ataque instantâneo, release 80 ms | saída ≤ ceiling |
-| SignalChain | `core/SignalChain.cpp` | soma, ganho, fade, mute, medidores | mute, fade, estéreo, ceiling |
+| Recorder | `core/Recorder.h/.cpp` | WAV PCM 16/24/float32, anel sem locks, escrita em thread própria | contagem de amostras perdidas exposta na UI |
+| SignalChain | `core/SignalChain.cpp` | noise + bass → pan → distorção → filtro/formantes → gain → limiter, fade 150 ms, mute, panic | 25 testes no host |
 
-O sinal de teste existe para provar o caminho de áudio. Não é um módulo artístico e desaparece da UI quando as fontes reais entrarem.
+### Caminho de sinal
+
+```
+Noise Plethora ──┐
+                 ├─► pan (potência constante) ─► distorção ─► filtro / formantes ─► gain ─► limiter ─► out
+Extreme Bass   ──┘
+```
+
+O ganho de cada fonte é suavizado (one-pole, 20 ms); o cutoff é suavizado a 30 ms; o fade de transporte é uma rampa linear de 150 ms que chega a zero exato.
+
+## Fase 1 — mantido como utilitário
+
+| Módulo | Ficheiro | Estado |
+|---|---|---|
+| SineOscillator | `core/SineOscillator.h` | já não está no grafo; continua testado e serve de referência |
+| WhiteNoise | `core/WhiteNoise.h` | substituído por `NoisePlethora`; continua testado |
+| SmoothedValue | `core/SmoothedValue.h` | em uso por todos os ganhos e pelo cutoff |
+
+O sinal de teste da Fase 1 saiu da UI. Não há botão que finja gerar som.
 
 ## Planeado
 
 | Módulo | Fase | Notas de implementação |
 |---|---|---|
-| Noise Plethora | 2 | branco/rosa/castanho, camadas, filtros de banda, densidade |
-| Basimilus / Extreme Bass | 2 | sub senoidal, FM, harmónicos, afinação 30–150 Hz, presets 36/43/60/65/76 Hz |
-| Three Sisters / Formant | 2 | multimodo, ressonância, formantes, cutoff modulado |
-| A-136 / Distortion | 2 | hard/soft, waveshaping, assimétrico, foldback, bit-depth |
-| Veils / VCA Matrix | 2 | 4 canais, CV virtual, mistura |
-| Hexmix / Performance Mixer | 2 | gain, pan, mute, solo, aux, VU |
-| Recorder | 2 | WAV PCM 16/24/float, escrita em streaming |
+| Veils / VCA Matrix | 3 | 4 canais, CV virtual, mistura |
+| Hexmix / Performance Mixer | 3 | gain, pan, mute, solo, aux, VU |
+| Cut-up Engine | 3 | slice 10 ms+, microloops, reorder, repeat, reverse, colisões, seed |
 | Data Bender | 4 | buffer repeat, stutter, corrupção, freeze, reverse, clock instável |
 | Black Hole / Spatial | 4 | delay, reverb, pitch, feedback delay, freeze, degradação |
 | Morphagene / Granular | 4 | buffer circular, gene size, vari-speed, splices, overdub |
@@ -33,8 +52,6 @@ O sinal de teste existe para provar o caminho de áudio. Não é um módulo art�
 | Clock / Sequencer | 4 | BPM, divisões, euclidiano, microtiming, gates aleatórios |
 | Batumi / Modulation | 4 | LFO, S&H, slew, envelopes, 0,1 s a minutos |
 | Feedback Matrix | 4 | origem/destino, ganho, atraso, filtro, saturação, mute de emergência |
-| Cut-up Engine | 3 | slice 10 ms+, microloops, reorder, repeat, reverse, colisões, seed |
-| Analyzer | 2 | RMS, espectro, envelope, correlação estéreo, densidade de transientes |
 | Sickness reference preset | 5 | aproxima métricas documentadas, todos os parâmetros editáveis |
 
 ## Regras

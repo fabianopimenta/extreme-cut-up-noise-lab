@@ -4,47 +4,124 @@ namespace ecunl {
 
 void SignalChain::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
-    sine_.prepare(sampleRate_);
-    limiter_.prepare(sampleRate_);
-    limiter_.setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
 
-    sineLevel_.prepare(sampleRate_, 20.0f);
+    noise_.prepare(sampleRate_);
+    bass_.prepare(sampleRate_);
+    for (int channel = 0; channel < 2; ++channel) {
+        distortion_[channel].prepare(sampleRate_);
+        filter_[channel].prepare(sampleRate_);
+        formant_[channel].prepare(sampleRate_);
+        limiter_[channel].prepare(sampleRate_);
+    }
+    analyzer_.prepare(sampleRate_);
+
     noiseLevel_.prepare(sampleRate_, 20.0f);
+    bassLevel_.prepare(sampleRate_, 20.0f);
     masterGain_.prepare(sampleRate_, 20.0f);
+    cutoff_.prepare(sampleRate_, 30.0f);
 
     // 150 ms exatos, independentes do smoother dos ganhos.
     fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.150));
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
 
-    sineLevel_.reset(pendingSineLevel_.load(std::memory_order_relaxed));
     noiseLevel_.reset(pendingNoiseLevel_.load(std::memory_order_relaxed));
+    bassLevel_.reset(pendingBassLevel_.load(std::memory_order_relaxed));
     masterGain_.reset(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
+    cutoff_.reset(pendingCutoffHz_.load(std::memory_order_relaxed));
 
-    rms_[0] = rms_[1] = 0.0f;
-    peak_[0] = peak_[1] = 0.0f;
+    noise_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
+    noise_.setDensity(pendingNoiseDensity_.load(std::memory_order_relaxed));
+    bass_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
+    bass_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
+    bass_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
+
+    for (int channel = 0; channel < 2; ++channel) {
+        distortion_[channel].setType(pendingDistortionType_.load(std::memory_order_relaxed));
+        distortion_[channel].setDrive(pendingDistortionDrive_.load(std::memory_order_relaxed));
+        distortion_[channel].setMix(pendingDistortionMix_.load(std::memory_order_relaxed));
+        limiter_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
+        formant_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
+    }
+    updateFilterCoefficients();
 }
 
 void SignalChain::reset() {
-    sine_.reset();
-    limiter_.reset();
-    noise_.seed(0x5EED1234u);
+    noise_.reset(0x5EED1234u);
+    bass_.reset();
+    for (int channel = 0; channel < 2; ++channel) {
+        distortion_[channel].reset();
+        filter_[channel].reset();
+        formant_[channel].reset();
+        limiter_[channel].reset();
+    }
+    analyzer_.reset();
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
-    rms_[0] = rms_[1] = 0.0f;
-    peak_[0] = peak_[1] = 0.0f;
-}
-
-void SignalChain::setSineFrequency(float hz) {
-    sineFrequencyHz_.store(clampf(hz, 20.0f, 2000.0f), std::memory_order_relaxed);
-}
-
-void SignalChain::setSineLevel(float level) {
-    pendingSineLevel_.store(clampf(level, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
 void SignalChain::setNoiseLevel(float level) {
     pendingNoiseLevel_.store(clampf(level, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setNoiseColor(int color) {
+    pendingNoiseColor_.store(color, std::memory_order_relaxed);
+}
+
+void SignalChain::setNoiseDensity(float density) {
+    pendingNoiseDensity_.store(clampf(density, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setBassHz(float hz) {
+    pendingBassHz_.store(clampf(hz, 30.0f, 150.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setBassLevel(float level) {
+    pendingBassLevel_.store(clampf(level, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setBassFm(float amount) {
+    pendingBassFm_.store(clampf(amount, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setBassHarmonics(float amount) {
+    pendingBassHarmonics_.store(clampf(amount, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setDistortionType(int type) {
+    pendingDistortionType_.store(type, std::memory_order_relaxed);
+}
+
+void SignalChain::setDistortionDrive(float drive) {
+    pendingDistortionDrive_.store(clampf(drive, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setDistortionMix(float mix) {
+    pendingDistortionMix_.store(clampf(mix, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setFilterMode(int mode) {
+    pendingFilterMode_.store(mode, std::memory_order_relaxed);
+}
+
+void SignalChain::setFilterCutoff(float hz) {
+    pendingCutoffHz_.store(clampf(hz, 20.0f, 18000.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setFilterResonance(float q) {
+    pendingResonance_.store(clampf(q, 0.5f, 24.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setFormantMorph(float morph) {
+    pendingFormantMorph_.store(clampf(morph, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setPanNoise(float pan) {
+    pendingPanNoise_.store(clampf(pan, -1.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void SignalChain::setPanBass(float pan) {
+    pendingPanBass_.store(clampf(pan, -1.0f, 1.0f), std::memory_order_relaxed);
 }
 
 void SignalChain::setMasterGainDb(float db) {
@@ -77,7 +154,25 @@ void SignalChain::panic() {
     hardMuted_.store(true, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
     fadeGain_.store(0.0f, std::memory_order_relaxed);
-    limiter_.reset();
+    limiter_[0].reset();
+    limiter_[1].reset();
+}
+
+void SignalChain::panGains(float pan, float& left, float& right) {
+    // Pan de potência constante: -1 = esquerda, 0 = centro, +1 = direita.
+    const float angle = (pan + 1.0f) * 0.25f * kPi;
+    left = std::cos(angle);
+    right = std::sin(angle);
+}
+
+void SignalChain::updateFilterCoefficients() {
+    const float cutoff = cutoff_.next();
+    const float resonance = pendingResonance_.load(std::memory_order_relaxed);
+    for (int channel = 0; channel < 2; ++channel) {
+        filter_[channel].setCutoff(cutoff);
+        filter_[channel].setResonance(resonance);
+        formant_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
+    }
 }
 
 void SignalChain::render(float* interleaved, int frames, int channels) {
@@ -85,17 +180,40 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         return;
     }
 
-    sine_.setFrequency(sineFrequencyHz_.load(std::memory_order_relaxed));
-    sineLevel_.setTarget(pendingSineLevel_.load(std::memory_order_relaxed));
+    // Parâmetros de bloco.
+    noise_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
+    noise_.setDensity(pendingNoiseDensity_.load(std::memory_order_relaxed));
+    bass_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
+    bass_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
+    bass_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
+
+    const int distortionType = pendingDistortionType_.load(std::memory_order_relaxed);
+    const float distortionDrive = pendingDistortionDrive_.load(std::memory_order_relaxed);
+    const float distortionMix = pendingDistortionMix_.load(std::memory_order_relaxed);
+    for (int channel = 0; channel < 2; ++channel) {
+        distortion_[channel].setType(distortionType);
+        distortion_[channel].setDrive(distortionDrive);
+        distortion_[channel].setMix(distortionMix);
+        limiter_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
+    }
+
+    cutoff_.setTarget(pendingCutoffHz_.load(std::memory_order_relaxed));
+    updateFilterCoefficients();
+
+    const int filterMode = pendingFilterMode_.load(std::memory_order_relaxed);
+
+    float noiseLeft = 0.0f;
+    float noiseRight = 0.0f;
+    float bassLeft = 0.0f;
+    float bassRight = 0.0f;
+    panGains(pendingPanNoise_.load(std::memory_order_relaxed), noiseLeft, noiseRight);
+    panGains(pendingPanBass_.load(std::memory_order_relaxed), bassLeft, bassRight);
+
     noiseLevel_.setTarget(pendingNoiseLevel_.load(std::memory_order_relaxed));
+    bassLevel_.setTarget(pendingBassLevel_.load(std::memory_order_relaxed));
     masterGain_.setTarget(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
-    limiter_.setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
 
     const bool hardMuted = hardMuted_.load(std::memory_order_relaxed);
-
-    double sumSquares[2] = {0.0, 0.0};
-    float blockPeak[2] = {0.0f, 0.0f};
-
     const float fadeTarget = fadeTarget_.load(std::memory_order_relaxed);
     float fade = fadeGain_.load(std::memory_order_relaxed);
 
@@ -105,51 +223,68 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
                                        : std::max(fade - fadeStep_, fadeTarget);
         }
 
-        float sample = sine_.process() * sineLevel_.next();
-        sample += noise_.process() * noiseLevel_.next();
-        sample *= masterGain_.next() * fade;
+        const float noise = noise_.next() * noiseLevel_.next();
+        const float bass = bass_.next() * bassLevel_.next();
 
-        if (hardMuted) {
-            sample = 0.0f;
-        } else {
-            sample = limiter_.process(sample);
+        float left = noise * noiseLeft + bass * bassLeft;
+        float right = noise * noiseRight + bass * bassRight;
+
+        left = distortion_[0].process(left);
+        right = distortion_[1].process(right);
+
+        switch (filterMode) {
+            case kLowpass: {
+                left = filter_[0].process(left).lp;
+                right = filter_[1].process(right).lp;
+                break;
+            }
+            case kBandpass: {
+                left = filter_[0].process(left).bp;
+                right = filter_[1].process(right).bp;
+                break;
+            }
+            case kHighpass: {
+                left = filter_[0].process(left).hp;
+                right = filter_[1].process(right).hp;
+                break;
+            }
+            case kFormant: {
+                left = formant_[0].process(left);
+                right = formant_[1].process(right);
+                break;
+            }
+            default:
+                break;
         }
 
-        sample = sanitize(sample);
+        const float gain = masterGain_.next() * fade;
+        left *= gain;
+        right *= gain;
 
-        for (int channel = 0; channel < channels; ++channel) {
-            interleaved[frame * channels + channel] = sample;
+        if (hardMuted) {
+            left = 0.0f;
+            right = 0.0f;
+        } else {
+            left = limiter_[0].process(left);
+            right = limiter_[1].process(right);
+        }
+
+        left = sanitize(left);
+        right = sanitize(right);
+
+        if (channels == 1) {
+            interleaved[frame] = left;
+        } else {
+            interleaved[frame * channels] = left;
+            interleaved[frame * channels + 1] = right;
+            for (int channel = 2; channel < channels; ++channel) {
+                interleaved[frame * channels + channel] = 0.0f;
+            }
         }
     }
 
     fadeGain_.store(fade, std::memory_order_relaxed);
-
-    const int measuredChannels = channels < 2 ? channels : 2;
-    for (int frame = 0; frame < frames; ++frame) {
-        for (int channel = 0; channel < measuredChannels; ++channel) {
-            const float value = interleaved[frame * channels + channel];
-            sumSquares[channel] += static_cast<double>(value) * value;
-            blockPeak[channel] = std::max(blockPeak[channel], std::fabs(value));
-        }
-    }
-
-    for (int channel = 0; channel < 2; ++channel) {
-        if (channel < measuredChannels) {
-            rms_[channel] = static_cast<float>(std::sqrt(sumSquares[channel] / frames));
-            peak_[channel] = blockPeak[channel];
-        } else {
-            rms_[channel] = rms_[0];
-            peak_[channel] = peak_[0];
-        }
-    }
-}
-
-float SignalChain::rms(int channel) const {
-    return rms_[channel == 0 ? 0 : 1];
-}
-
-float SignalChain::peak(int channel) const {
-    return peak_[channel == 0 ? 0 : 1];
+    analyzer_.process(interleaved, frames, channels);
 }
 
 }  // namespace ecunl

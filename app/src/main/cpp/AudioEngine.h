@@ -7,18 +7,12 @@
 #include <mutex>
 #include <string>
 
+#include "core/Analyzer.h"
+#include "core/Params.h"
+#include "core/Recorder.h"
 #include "core/SignalChain.h"
 
 namespace ecunl {
-
-// Parameter identifiers shared with Kotlin (see NativeEngine.kt).
-enum ParamId : int {
-    kParamSineHz = 0,
-    kParamSineLevel = 1,
-    kParamNoiseLevel = 2,
-    kParamMasterDb = 3,
-    kParamCeilingDb = 4,
-};
 
 class AudioEngine final : public oboe::AudioStreamDataCallback,
                           public oboe::AudioStreamErrorCallback {
@@ -46,6 +40,10 @@ public:
 
     float rms(int channel) const;
     float peak(int channel) const;
+    float correlation() const { return correlation_.load(std::memory_order_relaxed); }
+    float envelope() const { return envelope_.load(std::memory_order_relaxed); }
+    float transientDensity() const { return transients_.load(std::memory_order_relaxed); }
+    float band(int index) const;
     int32_t underruns() const { return underruns_.load(std::memory_order_relaxed); }
     int32_t sampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
     int32_t framesPerBurst() const { return framesPerBurst_.load(std::memory_order_relaxed); }
@@ -54,6 +52,15 @@ public:
     std::string lastError() const;
     // Registo das tentativas de abertura do stream (backend, taxa, erro).
     std::string openLog() const;
+
+    // Gravação WAV (escrita fora do thread de áudio).
+    bool startRecording(const std::string& path, int bitDepth);
+    void stopRecording();
+    bool isRecording() const { return recorder_.isRecording(); }
+    int64_t recordedFrames() const { return recorder_.framesWritten(); }
+    int64_t droppedFrames() const { return recorder_.droppedFrames(); }
+    std::string recordingPath() const { return recorder_.path(); }
+    std::string recordingError() const { return recorder_.lastError(); }
 
 private:
     bool openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate,
@@ -67,6 +74,7 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
 
     SignalChain chain_;
+    Recorder recorder_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> desired_{false};
@@ -74,6 +82,10 @@ private:
     std::atomic<bool> recovering_{false};
     std::atomic<float> rms_[2];
     std::atomic<float> peak_[2];
+    std::atomic<float> correlation_{0.0f};
+    std::atomic<float> envelope_{0.0f};
+    std::atomic<float> transients_{0.0f};
+    std::atomic<float> bands_[Analyzer::kBands];
     std::atomic<int32_t> underruns_{0};
     std::atomic<int32_t> sampleRate_{0};
     std::atomic<int32_t> framesPerBurst_{0};

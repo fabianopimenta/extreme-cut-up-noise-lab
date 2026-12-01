@@ -134,4 +134,94 @@ Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeOpenLog(JNIEnv* env, job
     return env->NewStringUTF(message.c_str());
 }
 
+JNIEXPORT jfloat JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeCorrelation(JNIEnv*, jobject,
+                                                                    jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->correlation() : 0.0f;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeEnvelope(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->envelope() : 0.0f;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeTransientDensity(JNIEnv*, jobject,
+                                                                        jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->transientDensity() : 0.0f;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeBand(JNIEnv*, jobject, jlong handle,
+                                                             jint index) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? engine->band(index) : 0.0f;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeStartRecording(JNIEnv* env, jobject,
+                                                                       jlong handle, jstring path,
+                                                                       jint bitDepth) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || path == nullptr) {
+        return JNI_FALSE;
+    }
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (chars == nullptr) {
+        return JNI_FALSE;
+    }
+    const std::string filePath(chars);
+    env->ReleaseStringUTFChars(path, chars);
+    return engine->startRecording(filePath, bitDepth) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeStopRecording(JNIEnv*, jobject,
+                                                                      jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->stopRecording();
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeIsRecording(JNIEnv*, jobject,
+                                                                    jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr && engine->isRecording() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeRecordedFrames(JNIEnv*, jobject,
+                                                                      jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jlong>(engine->recordedFrames()) : 0;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeDroppedFrames(JNIEnv*, jobject,
+                                                                     jlong handle) {
+    auto* engine = fromHandle(handle);
+    return engine != nullptr ? static_cast<jlong>(engine->droppedFrames()) : 0;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeRecordingPath(JNIEnv* env, jobject,
+                                                                     jlong handle) {
+    auto* engine = fromHandle(handle);
+    const std::string path = engine != nullptr ? engine->recordingPath() : std::string();
+    return env->NewStringUTF(path.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeRecordingError(JNIEnv* env, jobject,
+                                                                      jlong handle) {
+    auto* engine = fromHandle(handle);
+    const std::string message = engine != nullptr ? engine->recordingError() : std::string();
+    return env->NewStringUTF(message.c_str());
+}
+
 }  // extern "C"

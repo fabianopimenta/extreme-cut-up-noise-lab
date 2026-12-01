@@ -66,6 +66,37 @@ class NativeEngine : AutoCloseable {
         if (handle == 0L) "" else nativeOpenLog(handle) ?: ""
     }
 
+    fun correlation(): Float = synchronized(lock) { if (handle != 0L) nativeCorrelation(handle) else 0f }
+
+    fun envelope(): Float = synchronized(lock) { if (handle != 0L) nativeEnvelope(handle) else 0f }
+
+    fun transientDensity(): Float =
+        synchronized(lock) { if (handle != 0L) nativeTransientDensity(handle) else 0f }
+
+    fun band(index: Int): Float = synchronized(lock) { if (handle != 0L) nativeBand(handle, index) else 0f }
+
+    fun startRecording(path: String, bitDepth: Int): Boolean = synchronized(lock) {
+        if (handle == 0L) false else nativeStartRecording(handle, path, bitDepth)
+    }
+
+    fun stopRecording() = synchronized(lock) {
+        if (handle != 0L) nativeStopRecording(handle)
+    }
+
+    fun isRecording(): Boolean = synchronized(lock) { handle != 0L && nativeIsRecording(handle) }
+
+    fun recordedFrames(): Long = synchronized(lock) { if (handle != 0L) nativeRecordedFrames(handle) else 0L }
+
+    fun droppedFrames(): Long = synchronized(lock) { if (handle != 0L) nativeDroppedFrames(handle) else 0L }
+
+    fun recordingPath(): String = synchronized(lock) {
+        if (handle == 0L) "" else nativeRecordingPath(handle) ?: ""
+    }
+
+    fun recordingError(): String = synchronized(lock) {
+        if (handle == 0L) "" else nativeRecordingError(handle) ?: ""
+    }
+
     override fun close() = synchronized(lock) {
         if (handle != 0L) {
             nativeStop(handle)
@@ -91,13 +122,63 @@ class NativeEngine : AutoCloseable {
     private external fun nativeLatencyMs(handle: Long): Float
     private external fun nativeLastError(handle: Long): String?
     private external fun nativeOpenLog(handle: Long): String?
+    private external fun nativeCorrelation(handle: Long): Float
+    private external fun nativeEnvelope(handle: Long): Float
+    private external fun nativeTransientDensity(handle: Long): Float
+    private external fun nativeBand(handle: Long, index: Int): Float
+    private external fun nativeStartRecording(handle: Long, path: String, bitDepth: Int): Boolean
+    private external fun nativeStopRecording(handle: Long)
+    private external fun nativeIsRecording(handle: Long): Boolean
+    private external fun nativeRecordedFrames(handle: Long): Long
+    private external fun nativeDroppedFrames(handle: Long): Long
+    private external fun nativeRecordingPath(handle: Long): String?
+    private external fun nativeRecordingError(handle: Long): String?
 
     companion object {
-        const val PARAM_SINE_HZ = 0
-        const val PARAM_SINE_LEVEL = 1
-        const val PARAM_NOISE_LEVEL = 2
-        const val PARAM_MASTER_DB = 3
-        const val PARAM_CEILING_DB = 4
+        const val PARAM_NOISE_LEVEL = 0
+        const val PARAM_NOISE_COLOR = 1
+        const val PARAM_NOISE_DENSITY = 2
+
+        const val PARAM_BASS_HZ = 3
+        const val PARAM_BASS_LEVEL = 4
+        const val PARAM_BASS_FM = 5
+        const val PARAM_BASS_HARMONICS = 6
+
+        const val PARAM_DIST_TYPE = 7
+        const val PARAM_DIST_DRIVE = 8
+        const val PARAM_DIST_MIX = 9
+
+        const val PARAM_FILTER_MODE = 10
+        const val PARAM_FILTER_CUTOFF = 11
+        const val PARAM_FILTER_RESO = 12
+        const val PARAM_FORMANT_MORPH = 13
+
+        const val PARAM_PAN_NOISE = 14
+        const val PARAM_PAN_BASS = 15
+
+        const val PARAM_MASTER_DB = 16
+        const val PARAM_CEILING_DB = 17
+
+        const val NOISE_WHITE = 0
+        const val NOISE_PINK = 1
+        const val NOISE_BROWN = 2
+
+        const val FILTER_LP = 0
+        const val FILTER_BP = 1
+        const val FILTER_HP = 2
+        const val FILTER_FORMANT = 3
+        const val FILTER_BYPASS = 4
+
+        const val DIST_CLEAN = 0
+        const val DIST_SOFT = 1
+        const val DIST_HARD = 2
+        const val DIST_FOLD = 3
+        const val DIST_ASYMMETRIC = 4
+        const val DIST_CRUSH = 5
+
+        const val BIT_DEPTH_16 = 16
+        const val BIT_DEPTH_24 = 24
+        const val BIT_DEPTH_FLOAT = 32
 
         // Valores de oboe::AudioApi: Unspecified = 0, OpenSLES = 1, AAudio = 2.
         const val BACKEND_UNSPECIFIED = 0

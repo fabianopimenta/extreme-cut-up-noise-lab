@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -440,4 +442,116 @@ fun VerticalRule() {
             .fillMaxHeight()
             .background(Ecunl.MetalLine.copy(alpha = 0.4f)),
     )
+}
+
+/**
+ * Seletor horizontal de modos. Cada opção é um botão real: muda o parâmetro
+ * no motor, não é apenas decoração.
+ */
+@Composable
+fun ChoiceRow(
+    options: List<String>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    accent: Color = Ecunl.Lime,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val active = index == selected
+            Box(
+                Modifier
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (active) accent.copy(alpha = 0.18f) else Color(0xFF121412))
+                    .border(
+                        1.dp,
+                        if (active) accent else Ecunl.MetalLine,
+                        RoundedCornerShape(3.dp),
+                    )
+                    .pointerInput(index, onSelect) {
+                        detectTapGestures { onSelect(index) }
+                    }
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                    color = if (active) accent else Ecunl.TextDim,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Doze barras logarítmicas alimentadas pelo analisador nativo. */
+@Composable
+fun SpectrumBars(
+    bands: List<Float>,
+    modifier: Modifier = Modifier,
+    accent: Color = Ecunl.Cyan,
+) {
+    Canvas(modifier) {
+        if (bands.isEmpty()) return@Canvas
+        val gap = 2.dp.toPx()
+        val barWidth = (size.width - gap * (bands.size - 1)) / bands.size
+        bands.forEachIndexed { index, value ->
+            // As bandas já vêm como magnitude 0..1; a escala em dB dá mais
+            // resolução no fundo, onde o ruído vive.
+            val db = if (value <= 0.0001f) -60f else 20f * kotlin.math.log10(value)
+            val normalized = ((db + 60f) / 60f).coerceIn(0f, 1f)
+            val barHeight = size.height * normalized
+            val x = index * (barWidth + gap)
+            drawRect(
+                color = Color(0xFF0C0E0C),
+                topLeft = Offset(x, 0f),
+                size = Size(barWidth, size.height),
+            )
+            drawRect(
+                color = accent.copy(alpha = 0.85f),
+                topLeft = Offset(x, size.height - barHeight),
+                size = Size(barWidth, barHeight),
+            )
+        }
+    }
+}
+
+/** Barra bipolar com marca central: pan (−1..1) ou correlação estéreo. */
+@Composable
+fun BipolarBar(
+    value: Float,
+    modifier: Modifier = Modifier,
+    accent: Color = Ecunl.Amber,
+) {
+    Canvas(modifier) {
+        val clamped = value.coerceIn(-1f, 1f)
+        val centerX = size.width * 0.5f
+        drawRect(color = Color(0xFF0C0E0C), size = size)
+        val half = size.width * 0.5f
+        if (clamped >= 0f) {
+            drawRect(
+                color = accent,
+                topLeft = Offset(centerX, 0f),
+                size = Size(half * clamped, size.height),
+            )
+        } else {
+            drawRect(
+                color = accent,
+                topLeft = Offset(centerX + half * clamped, 0f),
+                size = Size(half * -clamped, size.height),
+            )
+        }
+        drawRect(
+            color = Ecunl.MetalHighlight,
+            topLeft = Offset(centerX - 0.5.dp.toPx(), 0f),
+            size = Size(1.dp.toPx(), size.height),
+        )
+    }
 }

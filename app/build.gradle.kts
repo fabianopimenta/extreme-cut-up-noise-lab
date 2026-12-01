@@ -13,13 +13,19 @@ android {
         applicationId = "com.extremecutupnoise.lab"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        // Filtra tambem as .so que vem de AAR (ex.: androidx.graphics.path).
+        // Sem isto o APK anuncia armeabi-v7a/x86 e crasha nesses aparelhos,
+        // porque libecunl.so so existe em 64 bits.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
 
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++20")
-                abiFilters += listOf("arm64-v8a", "x86_64")
             }
         }
     }

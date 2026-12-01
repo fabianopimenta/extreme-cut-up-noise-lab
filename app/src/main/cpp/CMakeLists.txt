@@ -18,6 +18,7 @@ FetchContent_MakeAvailable(oboe)
 add_library(ecunl SHARED
     AudioEngine.cpp
     JniBridge.cpp
+    core/Recorder.cpp
     core/SignalChain.cpp
 )
 

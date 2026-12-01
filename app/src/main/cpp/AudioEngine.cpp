@@ -113,6 +113,7 @@ bool AudioEngine::start() {
 void AudioEngine::stop() {
     std::lock_guard<std::mutex> lock(controlMutex_);
     desired_.store(false, std::memory_order_release);
+    recorder_.stop();
 
     if (!stream_) {
         running_.store(false, std::memory_order_release);
@@ -180,14 +181,53 @@ void AudioEngine::closeStreamLocked() {
 
 void AudioEngine::setParam(int id, float value) {
     switch (id) {
-        case kParamSineHz:
-            chain_.setSineFrequency(value);
-            break;
-        case kParamSineLevel:
-            chain_.setSineLevel(value);
-            break;
         case kParamNoiseLevel:
             chain_.setNoiseLevel(value);
+            break;
+        case kParamNoiseColor:
+            chain_.setNoiseColor(static_cast<int>(value));
+            break;
+        case kParamNoiseDensity:
+            chain_.setNoiseDensity(value);
+            break;
+        case kParamBassHz:
+            chain_.setBassHz(value);
+            break;
+        case kParamBassLevel:
+            chain_.setBassLevel(value);
+            break;
+        case kParamBassFm:
+            chain_.setBassFm(value);
+            break;
+        case kParamBassHarmonics:
+            chain_.setBassHarmonics(value);
+            break;
+        case kParamDistortionType:
+            chain_.setDistortionType(static_cast<int>(value));
+            break;
+        case kParamDistortionDrive:
+            chain_.setDistortionDrive(value);
+            break;
+        case kParamDistortionMix:
+            chain_.setDistortionMix(value);
+            break;
+        case kParamFilterMode:
+            chain_.setFilterMode(static_cast<int>(value));
+            break;
+        case kParamFilterCutoff:
+            chain_.setFilterCutoff(value);
+            break;
+        case kParamFilterResonance:
+            chain_.setFilterResonance(value);
+            break;
+        case kParamFormantMorph:
+            chain_.setFormantMorph(value);
+            break;
+        case kParamPanNoise:
+            chain_.setPanNoise(value);
+            break;
+        case kParamPanBass:
+            chain_.setPanBass(value);
             break;
         case kParamMasterDb:
             chain_.setMasterGainDb(value);
@@ -199,6 +239,28 @@ void AudioEngine::setParam(int id, float value) {
             break;
     }
 }
+
+float AudioEngine::band(int index) const {
+    if (index < 0 || index >= Analyzer::kBands) {
+        return 0.0f;
+    }
+    return bands_[index].load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::startRecording(const std::string& path, int bitDepth) {
+    if (!running_.load(std::memory_order_acquire)) {
+        setLastError("Não é possível gravar com o motor parado");
+        return false;
+    }
+    const int32_t rate = sampleRate_.load(std::memory_order_relaxed);
+    const bool ok = recorder_.start(path, rate > 0 ? rate : 48000, kChannelCount, bitDepth);
+    if (!ok) {
+        setLastError(recorder_.lastError());
+    }
+    return ok;
+}
+
+void AudioEngine::stopRecording() { recorder_.stop(); }
 
 void AudioEngine::setMuted(bool muted) {
     muted_.store(muted, std::memory_order_relaxed);
@@ -220,6 +282,15 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
     rms_[1].store(chain_.rms(1), std::memory_order_relaxed);
     peak_[0].store(chain_.peak(0), std::memory_order_relaxed);
     peak_[1].store(chain_.peak(1), std::memory_order_relaxed);
+    correlation_.store(chain_.correlation(), std::memory_order_relaxed);
+    envelope_.store(chain_.envelope(), std::memory_order_relaxed);
+    transients_.store(chain_.transientDensity(), std::memory_order_relaxed);
+    for (int band = 0; band < Analyzer::kBands; ++band) {
+        bands_[band].store(chain_.band(band), std::memory_order_relaxed);
+    }
+
+    // Cópia para o anel do gravador: sem locks, sem alocação, sem I/O.
+    recorder_.push(output, numFrames, kChannelCount);
 
     if (stream != nullptr) {
         // Leitura atomica no backend; nao bloqueia nem aloca.

@@ -4,23 +4,58 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Environment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class EngineUiState(
     val running: Boolean = false,
-    val sineHz: Float = 60f,
-    val sineLevel: Float = 0.35f,
-    val noiseLevel: Float = 0.25f,
+    val muted: Boolean = true,
+
+    // Noise Plethora
+    val noiseLevel: Float = 0.30f,
+    val noiseColor: Int = NativeEngine.NOISE_WHITE,
+    val noiseDensity: Float = 1f,
+    val panNoise: Float = 0f,
+
+    // Extreme Bass
+    val bassHz: Float = 55f,
+    val bassLevel: Float = 0.40f,
+    val bassFm: Float = 0f,
+    val bassHarmonics: Float = 0.2f,
+    val panBass: Float = 0f,
+
+    // Distortion
+    val distType: Int = NativeEngine.DIST_CLEAN,
+    val distDrive: Float = 0.35f,
+    val distMix: Float = 0f,
+
+    // Filter / formants
+    val filterMode: Int = NativeEngine.FILTER_LP,
+    val cutoffHz: Float = 6000f,
+    val resonance: Float = 0.707f,
+    val formantMorph: Float = 0f,
+
+    // Master
     val masterDb: Float = -12f,
     val ceilingDb: Float = -1f,
-    val muted: Boolean = true,
+
+    // Meters
     val rmsL: Float = 0f,
     val rmsR: Float = 0f,
     val peakL: Float = 0f,
     val peakR: Float = 0f,
+    val correlation: Float = 0f,
+    val transientDensity: Float = 0f,
+    val bands: List<Float> = List(12) { 0f },
+
+    // Engine info
     val sampleRate: Int = 0,
     val burst: Int = 0,
     val latencyMs: Float = 0f,
@@ -28,7 +63,19 @@ data class EngineUiState(
     val underruns: Int = 0,
     val openLog: String = "",
     val error: String? = null,
-)
+
+    // Recording
+    val recording: Boolean = false,
+    val bitDepth: Int = NativeEngine.BIT_DEPTH_24,
+    val recordedFrames: Long = 0L,
+    val droppedFrames: Long = 0L,
+    val recordingPath: String = "",
+    val recordingError: String = "",
+) {
+    /** Duração da gravação em segundos. */
+    val recordedSeconds: Float
+        get() = if (sampleRate > 0) recordedFrames.toFloat() / sampleRate else 0f
+}
 
 /**
  * Owns the native engine and audio focus. Every parameter is forwarded to the
@@ -115,10 +162,15 @@ class AudioController(context: Context) : AutoCloseable {
             it.copy(
                 running = false,
                 muted = true,
+                recording = false,
+                recordedFrames = 0L,
                 rmsL = 0f,
                 rmsR = 0f,
                 peakL = 0f,
                 peakR = 0f,
+                correlation = 0f,
+                transientDensity = 0f,
+                bands = List(12) { 0f },
                 underruns = 0,
             )
         }
@@ -154,20 +206,95 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(muted = muted) }
     }
 
-    fun setSineHz(value: Float) {
-        engine.setParam(NativeEngine.PARAM_SINE_HZ, value)
-        _state.update { it.copy(sineHz = value) }
-    }
-
-    fun setSineLevel(value: Float) {
-        engine.setParam(NativeEngine.PARAM_SINE_LEVEL, value)
-        _state.update { it.copy(sineLevel = value) }
-    }
+    // --- Noise Plethora ---------------------------------------------------
 
     fun setNoiseLevel(value: Float) {
         engine.setParam(NativeEngine.PARAM_NOISE_LEVEL, value)
         _state.update { it.copy(noiseLevel = value) }
     }
+
+    fun setNoiseColor(color: Int) {
+        engine.setParam(NativeEngine.PARAM_NOISE_COLOR, color.toFloat())
+        _state.update { it.copy(noiseColor = color) }
+    }
+
+    fun setNoiseDensity(value: Float) {
+        engine.setParam(NativeEngine.PARAM_NOISE_DENSITY, value)
+        _state.update { it.copy(noiseDensity = value) }
+    }
+
+    fun setPanNoise(value: Float) {
+        engine.setParam(NativeEngine.PARAM_PAN_NOISE, value)
+        _state.update { it.copy(panNoise = value) }
+    }
+
+    // --- Extreme Bass -----------------------------------------------------
+
+    fun setBassHz(value: Float) {
+        engine.setParam(NativeEngine.PARAM_BASS_HZ, value)
+        _state.update { it.copy(bassHz = value) }
+    }
+
+    fun setBassLevel(value: Float) {
+        engine.setParam(NativeEngine.PARAM_BASS_LEVEL, value)
+        _state.update { it.copy(bassLevel = value) }
+    }
+
+    fun setBassFm(value: Float) {
+        engine.setParam(NativeEngine.PARAM_BASS_FM, value)
+        _state.update { it.copy(bassFm = value) }
+    }
+
+    fun setBassHarmonics(value: Float) {
+        engine.setParam(NativeEngine.PARAM_BASS_HARMONICS, value)
+        _state.update { it.copy(bassHarmonics = value) }
+    }
+
+    fun setPanBass(value: Float) {
+        engine.setParam(NativeEngine.PARAM_PAN_BASS, value)
+        _state.update { it.copy(panBass = value) }
+    }
+
+    // --- Distortion -------------------------------------------------------
+
+    fun setDistType(type: Int) {
+        engine.setParam(NativeEngine.PARAM_DIST_TYPE, type.toFloat())
+        _state.update { it.copy(distType = type) }
+    }
+
+    fun setDistDrive(value: Float) {
+        engine.setParam(NativeEngine.PARAM_DIST_DRIVE, value)
+        _state.update { it.copy(distDrive = value) }
+    }
+
+    fun setDistMix(value: Float) {
+        engine.setParam(NativeEngine.PARAM_DIST_MIX, value)
+        _state.update { it.copy(distMix = value) }
+    }
+
+    // --- Filter / formants ------------------------------------------------
+
+    fun setFilterMode(mode: Int) {
+        engine.setParam(NativeEngine.PARAM_FILTER_MODE, mode.toFloat())
+        _state.update { it.copy(filterMode = mode) }
+    }
+
+    fun setCutoffHz(hz: Float) {
+        engine.setParam(NativeEngine.PARAM_FILTER_CUTOFF, hz)
+        _state.update { it.copy(cutoffHz = hz) }
+    }
+
+    fun setResonance(value: Float) {
+        engine.setParam(NativeEngine.PARAM_FILTER_RESO, value)
+        _state.update { it.copy(resonance = value) }
+    }
+
+    fun setFormantMorph(value: Float) {
+        engine.setParam(NativeEngine.PARAM_FORMANT_MORPH, value)
+        _state.update { it.copy(formantMorph = value) }
+    }
+
+    // --- Master -----------------------------------------------------------
 
     fun setMasterDb(value: Float) {
         engine.setParam(NativeEngine.PARAM_MASTER_DB, value)
@@ -179,6 +306,61 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(ceilingDb = value) }
     }
 
+    // --- Gravação ---------------------------------------------------------
+
+    fun setBitDepth(bitDepth: Int) {
+        _state.update { it.copy(bitDepth = bitDepth) }
+    }
+
+    /**
+     * Grava a saída master para um WAV em `Android/data/.../files/Music`.
+     * Sem permissões e sem MediaStore: o ficheiro fica acessível por USB.
+     */
+    fun toggleRecording() {
+        val current = _state.value
+        if (current.recording) {
+            engine.stopRecording()
+            _state.update {
+                it.copy(
+                    recording = false,
+                    recordingPath = engine.recordingPath(),
+                    recordedFrames = engine.recordedFrames(),
+                    droppedFrames = engine.droppedFrames(),
+                    recordingError = engine.recordingError(),
+                )
+            }
+            return
+        }
+
+        if (!current.running) {
+            _state.update { it.copy(recordingError = "Inicie o motor antes de gravar") }
+            return
+        }
+
+        val directory = appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+            ?: appContext.filesDir
+        if (!directory.exists()) {
+            directory.mkdirs()
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val file = File(directory, "ECUNL-$stamp.wav")
+
+        val started = engine.startRecording(file.absolutePath, current.bitDepth)
+        _state.update {
+            it.copy(
+                recording = started,
+                recordingPath = if (started) file.absolutePath else "",
+                recordedFrames = 0L,
+                droppedFrames = 0L,
+                recordingError = if (started) "" else {
+                    engine.recordingError().ifEmpty { "Falha ao iniciar a gravação" }
+                },
+            )
+        }
+    }
+
+    // --- Telemetria -------------------------------------------------------
+
     fun refreshMeters() {
         if (closed) return
         if (!_state.value.running) {
@@ -189,17 +371,23 @@ class AudioController(context: Context) : AutoCloseable {
             return
         }
 
+        val bands = List(12) { engine.band(it) }
         _state.update {
             it.copy(
                 rmsL = engine.rms(0),
                 rmsR = engine.rms(1),
                 peakL = engine.peak(0),
                 peakR = engine.peak(1),
+                correlation = engine.correlation(),
+                transientDensity = engine.transientDensity(),
+                bands = bands,
                 underruns = engine.underruns(),
                 sampleRate = engine.sampleRate(),
                 burst = engine.framesPerBurst(),
                 latencyMs = engine.latencyMs(),
                 backend = engine.backend(),
+                recordedFrames = if (it.recording) engine.recordedFrames() else it.recordedFrames,
+                droppedFrames = if (it.recording) engine.droppedFrames() else it.droppedFrames,
             )
         }
     }
@@ -220,9 +408,26 @@ class AudioController(context: Context) : AutoCloseable {
     }
 
     private fun applyAll(state: EngineUiState) {
-        engine.setParam(NativeEngine.PARAM_SINE_HZ, state.sineHz)
-        engine.setParam(NativeEngine.PARAM_SINE_LEVEL, state.sineLevel)
         engine.setParam(NativeEngine.PARAM_NOISE_LEVEL, state.noiseLevel)
+        engine.setParam(NativeEngine.PARAM_NOISE_COLOR, state.noiseColor.toFloat())
+        engine.setParam(NativeEngine.PARAM_NOISE_DENSITY, state.noiseDensity)
+        engine.setParam(NativeEngine.PARAM_PAN_NOISE, state.panNoise)
+
+        engine.setParam(NativeEngine.PARAM_BASS_HZ, state.bassHz)
+        engine.setParam(NativeEngine.PARAM_BASS_LEVEL, state.bassLevel)
+        engine.setParam(NativeEngine.PARAM_BASS_FM, state.bassFm)
+        engine.setParam(NativeEngine.PARAM_BASS_HARMONICS, state.bassHarmonics)
+        engine.setParam(NativeEngine.PARAM_PAN_BASS, state.panBass)
+
+        engine.setParam(NativeEngine.PARAM_DIST_TYPE, state.distType.toFloat())
+        engine.setParam(NativeEngine.PARAM_DIST_DRIVE, state.distDrive)
+        engine.setParam(NativeEngine.PARAM_DIST_MIX, state.distMix)
+
+        engine.setParam(NativeEngine.PARAM_FILTER_MODE, state.filterMode.toFloat())
+        engine.setParam(NativeEngine.PARAM_FILTER_CUTOFF, state.cutoffHz)
+        engine.setParam(NativeEngine.PARAM_FILTER_RESO, state.resonance)
+        engine.setParam(NativeEngine.PARAM_FORMANT_MORPH, state.formantMorph)
+
         engine.setParam(NativeEngine.PARAM_MASTER_DB, state.masterDb)
         engine.setParam(NativeEngine.PARAM_CEILING_DB, state.ceilingDb)
     }

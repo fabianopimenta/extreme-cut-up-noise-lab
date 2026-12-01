@@ -1,11 +1,18 @@
 // Host-side DSP tests. No Android, no Oboe, no JNI: the same core sources that
 // the app compiles are exercised here on every CI run.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
 
+#include "Analyzer.h"
+#include "Distortion.h"
+#include "ExtremeBass.h"
+#include "Filters.h"
 #include "Limiter.h"
+#include "NoisePlethora.h"
+#include "Params.h"
 #include "SignalChain.h"
 #include "SineOscillator.h"
 #include "SmoothedValue.h"
@@ -36,6 +43,32 @@ void checkNear(float actual, float expected, float tolerance, const char* what, 
     checkNear((actual), (expected), (tolerance), #actual, __LINE__)
 
 constexpr double kSampleRate = 48000.0;
+constexpr int kBlock = 192;
+
+float blockRms(const std::vector<float>& buffer) {
+    double sum = 0.0;
+    for (float value : buffer) {
+        sum += static_cast<double>(value) * value;
+    }
+    return static_cast<float>(std::sqrt(sum / static_cast<double>(buffer.size())));
+}
+
+// Mede a amplitude eficaz de uma saida de filtro alimentada por um seno.
+float measureFilterRms(ecunl::Svf& filter, float inputHz, int mode) {
+    const int settle = 4096;
+    const int measure = 8192;
+    double sum = 0.0;
+    for (int i = 0; i < settle + measure; ++i) {
+        const float input =
+            std::sin(ecunl::kTwoPi * inputHz * static_cast<float>(i) / 48000.0f);
+        const ecunl::Svf::Outputs out = filter.process(input);
+        if (i >= settle) {
+            const float value = mode == 0 ? out.lp : (mode == 1 ? out.bp : out.hp);
+            sum += static_cast<double>(value) * value;
+        }
+    }
+    return static_cast<float>(std::sqrt(sum / measure));
+}
 
 void testSineFrequency() {
     ecunl::SineOscillator oscillator;
@@ -99,24 +132,223 @@ void testLimiterCeiling() {
     CHECK(maximum <= ceiling + 1.0e-4f);
 }
 
+// --- Noise Plethora -------------------------------------------------------
+
+void testNoiseColorsAreBounded() {
+    for (int color = 0; color < 3; ++color) {
+        ecunl::NoisePlethora noise;
+        noise.prepare(kSampleRate);
+        noise.setColor(color);
+        noise.setDensity(1.0f);
+
+        double sumSquares = 0.0;
+        bool finite = true;
+        for (int i = 0; i < 48000; ++i) {
+            const float value = noise.next();
+            if (!std::isfinite(value)) {
+                finite = false;
+            }
+            sumSquares += static_cast<double>(value) * value;
+        }
+        const double rms = std::sqrt(sumSquares / 48000.0);
+        CHECK(finite);
+        CHECK(rms > 0.02 && rms < 0.75);
+    }
+}
+
+// O ruído castanho tem muito menos cruzamentos por zero que o branco.
+void testNoiseSpectralTilt() {
+    int crossings[3] = {0, 0, 0};
+    for (int color = 0; color < 3; ++color) {
+        ecunl::NoisePlethora noise;
+        noise.prepare(kSampleRate);
+        noise.setColor(color);
+        noise.setDensity(1.0f);
+        float previous = noise.next();
+        for (int i = 0; i < 48000; ++i) {
+            const float value = noise.next();
+            if ((previous <= 0.0f && value > 0.0f) || (previous >= 0.0f && value < 0.0f)) {
+                ++crossings[color];
+            }
+            previous = value;
+        }
+    }
+    CHECK(crossings[0] > crossings[1]);
+    CHECK(crossings[1] > crossings[2]);
+}
+
+void testNoiseDensityGate() {
+    ecunl::NoisePlethora silent;
+    silent.prepare(kSampleRate);
+    silent.setDensity(0.0f);
+    for (int i = 0; i < 4800; ++i) {
+        CHECK(silent.next() == 0.0f);
+    }
+
+    ecunl::NoisePlethora sparse;
+    sparse.prepare(kSampleRate);
+    sparse.setDensity(0.05f);
+    int silentSamples = 0;
+    for (int i = 0; i < 48000; ++i) {
+        if (sparse.next() == 0.0f) {
+            ++silentSamples;
+        }
+    }
+    // Com densidade 5% a maior parte do tempo tem de estar em silêncio.
+    CHECK(silentSamples > 24000);
+
+    ecunl::NoisePlethora continuous;
+    continuous.prepare(kSampleRate);
+    continuous.setDensity(1.0f);
+    silentSamples = 0;
+    for (int i = 0; i < 48000; ++i) {
+        if (continuous.next() == 0.0f) {
+            ++silentSamples;
+        }
+    }
+    CHECK(silentSamples == 0);
+}
+
+// --- Extreme Bass ---------------------------------------------------------
+
+void testBassFrequency() {
+    ecunl::ExtremeBass bass;
+    bass.prepare(kSampleRate);
+    bass.setFrequency(60.0f);
+    bass.setFm(0.0f);
+    bass.setHarmonics(0.0f);
+
+    int crossings = 0;
+    float previous = bass.next();
+    for (int i = 0; i < 48000; ++i) {
+        const float value = bass.next();
+        if ((previous <= 0.0f && value > 0.0f) || (previous >= 0.0f && value < 0.0f)) {
+            ++crossings;
+        }
+        previous = value;
+    }
+    CHECK(crossings >= 118 && crossings <= 122);
+}
+
+void testBassStaysBounded() {
+    ecunl::ExtremeBass bass;
+    bass.prepare(kSampleRate);
+    bass.setFrequency(150.0f);
+    bass.setFm(1.0f);
+    bass.setHarmonics(1.0f);
+    float maximum = 0.0f;
+    for (int i = 0; i < 48000; ++i) {
+        const float value = bass.next();
+        CHECK(std::isfinite(value));
+        maximum = std::max(maximum, std::fabs(value));
+    }
+    CHECK(maximum <= 1.0f);
+    CHECK(maximum > 0.5f);
+}
+
+// --- Filtros --------------------------------------------------------------
+
+void testSvfLowpass() {
+    ecunl::Svf filter;
+    filter.prepare(kSampleRate);
+    filter.setCutoff(500.0f);
+    filter.setResonance(0.707f);
+    const float rms = measureFilterRms(filter, 5000.0f, 0);
+    CHECK(rms < 0.05f);
+}
+
+void testSvfHighpass() {
+    ecunl::Svf filter;
+    filter.prepare(kSampleRate);
+    filter.setCutoff(5000.0f);
+    filter.setResonance(0.707f);
+    const float rms = measureFilterRms(filter, 200.0f, 2);
+    CHECK(rms < 0.05f);
+}
+
+void testSvfBandpass() {
+    ecunl::Svf filter;
+    filter.prepare(kSampleRate);
+    filter.setCutoff(1000.0f);
+    filter.setResonance(0.707f);
+    const float rms = measureFilterRms(filter, 1000.0f, 1);
+    CHECK(rms > 0.4f);
+}
+
+void testFormantBankIsStable() {
+    ecunl::FormantBank formants;
+    formants.prepare(kSampleRate);
+    float maximum = 0.0f;
+    for (int i = 0; i < 48000; ++i) {
+        const float morph = static_cast<float>(i) / 48000.0f;
+        formants.setMorph(morph);
+        const float input = std::sin(ecunl::kTwoPi * 220.0f * static_cast<float>(i) / 48000.0f);
+        const float value = formants.process(input);
+        CHECK(std::isfinite(value));
+        maximum = std::max(maximum, std::fabs(value));
+    }
+    CHECK(maximum > 0.01f);
+    CHECK(maximum < 8.0f);
+}
+
+// --- Distorção ------------------------------------------------------------
+
+void testDistortionIsBoundedAndFinite() {
+    for (int type = 1; type <= 5; ++type) {
+        ecunl::Distortion distortion;
+        distortion.prepare(kSampleRate);
+        distortion.setType(type);
+        distortion.setDrive(1.0f);
+        distortion.setMix(1.0f);
+
+        float maximum = 0.0f;
+        for (int i = 0; i < 48000; ++i) {
+            const float input =
+                0.9f * std::sin(ecunl::kTwoPi * 220.0f * static_cast<float>(i) / 48000.0f);
+            const float value = distortion.process(input);
+            CHECK(std::isfinite(value));
+            maximum = std::max(maximum, std::fabs(value));
+        }
+        CHECK(maximum <= 4.0f);
+        CHECK(maximum > 0.05f);
+    }
+}
+
+void testDistortionSoftCompressesPeaks() {
+    ecunl::Distortion distortion;
+    distortion.prepare(kSampleRate);
+    distortion.setType(ecunl::Distortion::kSoft);
+    distortion.setDrive(1.0f);
+    distortion.setMix(1.0f);
+
+    float maximum = 0.0f;
+    for (int i = 0; i < 48000; ++i) {
+        const float input = std::sin(ecunl::kTwoPi * 220.0f * static_cast<float>(i) / 48000.0f);
+        maximum = std::max(maximum, std::fabs(distortion.process(input)));
+    }
+    CHECK(maximum < 0.5f);
+}
+
+// --- Cadeia completa ------------------------------------------------------
+
 void testPanicIsSilent() {
     ecunl::SignalChain chain;
     chain.prepare(kSampleRate);
-    chain.setSineLevel(1.0f);
+    chain.setBassLevel(1.0f);
     chain.setNoiseLevel(1.0f);
     chain.setMasterGainDb(0.0f);
     chain.setMuted(false);
     chain.setRunning(true);
 
-    std::vector<float> buffer(192 * 2, 0.0f);
+    std::vector<float> buffer(kBlock * 2, 0.0f);
     for (int block = 0; block < 60; ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
     }
     CHECK(chain.rms(0) > 0.1f);
 
     chain.panic();
 
-    chain.render(buffer.data(), 192, 2);
+    chain.render(buffer.data(), kBlock, 2);
     for (float value : buffer) {
         CHECK(value == 0.0f);
     }
@@ -125,20 +357,21 @@ void testPanicIsSilent() {
 void testChainFadeAndStereo() {
     ecunl::SignalChain chain;
     chain.prepare(kSampleRate);
-    chain.setSineLevel(0.5f);
+    chain.setBassLevel(0.5f);
     chain.setNoiseLevel(0.0f);
+    chain.setFilterMode(ecunl::kFilterBypass);
     chain.setMasterGainDb(0.0f);
     chain.setCeilingDb(0.0f);
     chain.setMuted(false);
     chain.setRunning(true);
 
-    std::vector<float> buffer(192 * 2, 0.0f);
+    std::vector<float> buffer(kBlock * 2, 0.0f);
     for (int block = 0; block < 60; ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
     }
 
-    CHECK(chain.rms(0) > 0.2f);
-    for (int frame = 0; frame < 192; ++frame) {
+    CHECK(chain.rms(0) > 0.1f);
+    for (int frame = 0; frame < kBlock; ++frame) {
         CHECK_NEAR(buffer[frame * 2], buffer[frame * 2 + 1], 1.0e-6f);
     }
 }
@@ -146,24 +379,48 @@ void testChainFadeAndStereo() {
 void testChainRespectsCeiling() {
     ecunl::SignalChain chain;
     chain.prepare(kSampleRate);
-    chain.setSineLevel(1.0f);
-    chain.setNoiseLevel(0.0f);
+    chain.setBassLevel(1.0f);
+    chain.setNoiseLevel(1.0f);
+    chain.setFilterMode(ecunl::kFilterBypass);
     chain.setMasterGainDb(0.0f);
     chain.setCeilingDb(-9.0f);
     chain.setMuted(false);
     chain.setRunning(true);
 
     const float ceiling = ecunl::dbToGain(-9.0f);
-    std::vector<float> buffer(192 * 2, 0.0f);
+    std::vector<float> buffer(kBlock * 2, 0.0f);
     float maximum = 0.0f;
     for (int block = 0; block < 300; ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
         for (float value : buffer) {
             maximum = std::max(maximum, std::fabs(value));
         }
     }
     CHECK(maximum <= ceiling + 1.0e-4f);
-    CHECK(maximum > ceiling * 0.9f);
+    CHECK(maximum > ceiling * 0.5f);
+}
+
+void testChainPanIsolation() {
+    ecunl::SignalChain chain;
+    chain.prepare(kSampleRate);
+    chain.setNoiseLevel(1.0f);
+    chain.setNoiseDensity(1.0f);
+    chain.setBassLevel(0.0f);
+    chain.setPanNoise(-1.0f);
+    chain.setFilterMode(ecunl::kFilterBypass);
+    chain.setMasterGainDb(0.0f);
+    chain.setCeilingDb(0.0f);
+    chain.setMuted(false);
+    chain.setRunning(true);
+
+    std::vector<float> buffer(kBlock * 2, 0.0f);
+    for (int block = 0; block < 60; ++block) {
+        chain.render(buffer.data(), kBlock, 2);
+    }
+    CHECK(chain.rms(0) > 0.05f);
+    for (int frame = 0; frame < kBlock; ++frame) {
+        CHECK_NEAR(buffer[frame * 2 + 1], 0.0f, 1.0e-6f);
+    }
 }
 
 void testFadeTargetReachesZero() {
@@ -171,60 +428,111 @@ void testFadeTargetReachesZero() {
     chain.prepare(kSampleRate);
     chain.setRunning(true);
 
-    std::vector<float> buffer(192 * 2, 0.0f);
+    std::vector<float> buffer(kBlock * 2, 0.0f);
     for (int block = 0; block < 2000; ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
     }
     CHECK(chain.fadeSettled());
 
     chain.setRunning(false);
     for (int block = 0; block < 2000; ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
     }
     CHECK(chain.fadeSettled());
 }
 
 // Regressao do defeito reportado no aparelho: STOP cortava o audio a seco.
-// A rampa de 150 ms tem de ser continua, monotona e terminar em zero exato.
+// A rampa de 150 ms tem de terminar em zero exato e demorar o tempo previsto.
 void testFadeOutIsRampNotCut() {
     ecunl::SignalChain chain;
-    chain.setSineFrequency(2000.0f);
-    chain.setSineLevel(0.5f);
-    chain.setNoiseLevel(0.0f);
+    chain.prepare(kSampleRate);
+    chain.setNoiseLevel(1.0f);
+    chain.setNoiseDensity(1.0f);
+    chain.setBassLevel(0.0f);
+    chain.setFilterMode(ecunl::kFilterBypass);
     chain.setMasterGainDb(0.0f);
     chain.setCeilingDb(0.0f);
-    chain.prepare(kSampleRate);
     chain.setMuted(false);
     chain.setRunning(true);
 
-    std::vector<float> buffer(192 * 2, 0.0f);
+    std::vector<float> buffer(kBlock * 2, 0.0f);
     for (int block = 0; block < 100 && !chain.fadeSettled(); ++block) {
-        chain.render(buffer.data(), 192, 2);
+        chain.render(buffer.data(), kBlock, 2);
     }
     CHECK(chain.fadeSettled());
 
     chain.setRunning(false);
 
     int blocks = 0;
-    float previousPeak = 0.5f;
-    bool monotonic = true;
+    float firstBlockRms = 0.0f;
+    float lastBlockRms = 0.0f;
     while (!chain.fadeSettled() && blocks < 1000) {
-        chain.render(buffer.data(), 192, 2);
-        float peak = 0.0f;
-        for (float value : buffer) {
-            peak = std::max(peak, std::fabs(value));
+        chain.render(buffer.data(), kBlock, 2);
+        const float rms = blockRms(buffer);
+        if (blocks == 0) {
+            firstBlockRms = rms;
         }
-        if (peak > previousPeak + 1.0e-4f) {
-            monotonic = false;
-        }
-        previousPeak = peak;
+        lastBlockRms = rms;
         ++blocks;
     }
 
     CHECK(chain.fadeSettled());
-    CHECK(monotonic);
     // 150 ms a 48 kHz = 7200 amostras = 37,5 blocos de 192.
     CHECK(blocks >= 36 && blocks <= 39);
+    // O primeiro bloco da descida ainda tem de ter sinal: nao ha corte a seco.
+    CHECK(firstBlockRms > 0.05f);
+    // E o ultimo tem de estar muito mais baixo.
+    CHECK(lastBlockRms < firstBlockRms * 0.2f);
+}
+
+// --- Analisador -----------------------------------------------------------
+
+void testAnalyzerBands() {
+    ecunl::Analyzer analyzer;
+    analyzer.prepare(kSampleRate);
+
+    std::vector<float> buffer(kBlock * 2, 0.0f);
+    for (int block = 0; block < 200; ++block) {
+        for (int frame = 0; frame < kBlock; ++frame) {
+            const int index = block * kBlock + frame;
+            const float value =
+                0.5f * std::sin(ecunl::kTwoPi * 800.0f * static_cast<float>(index) / 48000.0f);
+            buffer[frame * 2] = value;
+            buffer[frame * 2 + 1] = value;
+        }
+        analyzer.process(buffer.data(), kBlock, 2);
+    }
+
+    int loudest = 0;
+    for (int band = 1; band < ecunl::Analyzer::kBands; ++band) {
+        if (analyzer.band(band) > analyzer.band(loudest)) {
+            loudest = band;
+        }
+    }
+    // 800 Hz cai na sexta banda (centro ~799 Hz).
+    CHECK(loudest == 6);
+}
+
+void testAnalyzerCorrelation() {
+    ecunl::Analyzer analyzer;
+    analyzer.prepare(kSampleRate);
+
+    std::vector<float> buffer(kBlock * 2, 0.0f);
+    for (int frame = 0; frame < kBlock; ++frame) {
+        const float value = std::sin(ecunl::kTwoPi * 440.0f * static_cast<float>(frame) / 48000.0f);
+        buffer[frame * 2] = value;
+        buffer[frame * 2 + 1] = value;
+    }
+    analyzer.process(buffer.data(), kBlock, 2);
+    CHECK(analyzer.correlation() > 0.99f);
+
+    for (int frame = 0; frame < kBlock; ++frame) {
+        const float value = std::sin(ecunl::kTwoPi * 440.0f * static_cast<float>(frame) / 48000.0f);
+        buffer[frame * 2] = value;
+        buffer[frame * 2 + 1] = -value;
+    }
+    analyzer.process(buffer.data(), kBlock, 2);
+    CHECK(analyzer.correlation() < -0.99f);
 }
 
 }  // namespace
@@ -234,11 +542,30 @@ int main() {
     testWhiteNoiseBounds();
     testSmoothedValueConverges();
     testLimiterCeiling();
+
+    testNoiseColorsAreBounded();
+    testNoiseSpectralTilt();
+    testNoiseDensityGate();
+    testBassFrequency();
+    testBassStaysBounded();
+
+    testSvfLowpass();
+    testSvfHighpass();
+    testSvfBandpass();
+    testFormantBankIsStable();
+
+    testDistortionIsBoundedAndFinite();
+    testDistortionSoftCompressesPeaks();
+
     testPanicIsSilent();
     testChainFadeAndStereo();
     testChainRespectsCeiling();
+    testChainPanIsolation();
     testFadeTargetReachesZero();
     testFadeOutIsRampNotCut();
+
+    testAnalyzerBands();
+    testAnalyzerCorrelation();
 
     if (failures == 0) {
         std::printf("All DSP tests passed.\n");

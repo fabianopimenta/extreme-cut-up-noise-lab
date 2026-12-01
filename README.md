@@ -2,31 +2,34 @@
 
 Instrumento virtual autónomo de **Cut-up Harsh Noise** para Android. Não é uma coleção de efeitos: é um motor de síntese, processamento, fragmentação e composição, offline, com DSP nativo em C++ e interface em Kotlin/Compose.
 
-**Estado atual: Fase 1 — fundação.** O motor de áudio abre, sintetiza um sinal de teste, limita a saída e fecha com fade. A interface é o shell do rack; os módulos artísticos ainda **não** existem e não estão simulados.
+**Estado atual: Fase 2 — motor sonoro.** O motor de áudio abre, sintetiza noise e subgrave, processa-os com distorção e filtro/formantes, limita a saída, grava WAV e fecha com fade. O cut-up ainda **não** existe e não está simulado.
 
 | Item | Estado |
 |---|---|
 | Motor Oboe/AAudio, 48 kHz, float32 estéreo | implementado |
-| Limiter brickwall + ceiling + fades | implementado |
-| Medidores RMS/peak reais (JNI) | implementado |
-| Shell de interface industrial (rack, transporte, modo) | implementado |
-| Testes DSP no host (CTest) | implementado |
+| Noise Plethora (branco/rosa/castanho, densidade) | implementado |
+| Extreme Bass (30–150 Hz, FM, harmónicos) | implementado |
+| Distorção de seis modelos | implementado |
+| Filtro SVF + banco de formantes | implementado |
+| Pan por fonte, limiter brickwall + ceiling | implementado |
+| Analisador de 12 bandas, correlação e transientes | implementado |
+| Gravação WAV 16/24/float | implementado |
+| Testes DSP no host (25 verificações) | implementado |
 | Teste unitário Kotlin | implementado |
 | Cut-up engine / timeline | Fase 3 |
 | Sampler 8 canais, granular, glitch, sequenciador | Fase 4 |
 | Matriz de feedback | Fase 4 |
 | Seis modos artísticos | Fase 5 |
-| Gravação/exportação WAV | Fase 2 |
-| Validação em dispositivo físico | pendente |
+| Validação da Fase 2 em dispositivo físico | pendente |
 | CI GitHub Actions | verde: testes DSP + APK como artifact |
 
-## O que a Fase 1 prova
+## O que a Fase 2 prova
 
-- O caminho completo Kotlin → JNI → C++ → Oboe → saída funciona.
-- O callback de áudio não aloca, não bloqueia e não toca em ficheiros.
-- Os parâmetros chegam por atómicos e são suavizados (sem zipper noise).
-- A saída nunca excede o ceiling configurado.
-- A aplicação arranca e encerra o stream sem deixar o motor pendurado.
+- Duas fontes reais somadas, com pan de potência constante.
+- Processamento por distorção e filtro sem estalar quando os parâmetros são arrastados.
+- Formantes A→E→I→O→U estáveis a 48 kHz.
+- Gravação contínua sem bloquear o callback (anel SPSC + thread de escrita).
+- Medidores e analisador lidos por atómicos, sem locks.
 
 ## Arquitetura em uma linha
 

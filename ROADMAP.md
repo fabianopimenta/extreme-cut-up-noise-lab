@@ -18,16 +18,16 @@ Cada fase só avança quando a anterior cumprir o critério de aceitação e com
 
 **Critério:** a app abre, inicia e encerra o motor; 60 s sem falhas; APK como artifact.
 
-Confirmado no CI (run `46488281824`): testes DSP no host e `assembleDebug` verdes, APK publicado como artifact. Falta a validação acústica num aparelho físico (ver `TESTING.md`).
+Confirmado no CI (run `46488281824`) e validado acusticamente no aparelho: fade no STOP, MUTE sem perda de volume, PANIC independente, áudio contínuo com o ecrã bloqueado e backend AAudio a 8,0 ms / burst 192 / XRUN 0.
 
-## Fase 2 — Motor sonoro
+## Fase 2 — Motor sonoro ✅ (validada no CI, falta confirmação no aparelho)
 
-- Noise Plethora (branco/rosa/castanho, camadas, densidade).
-- Extreme Bass (sub, FM, harmónicos, 30–150 Hz).
-- Filtros multimodo e formantes.
-- Distorção (hard/soft, foldback, assimétrico, bit-depth).
-- VCA/mixer/pan, limiter final, gravação WAV 16/24/float.
-- Analisador (RMS, espectro, envelope, correlação, transientes).
+- Noise Plethora (branco/rosa/castanho, densidade por grãos).
+- Extreme Bass (senoide 30–150 Hz, FM, harmónicos).
+- Filtro SVF multimodo e banco de formantes A→E→I→O→U.
+- Distorção de seis modelos (soft, hard, fold, assimétrico, crush).
+- Pan por fonte, limiter final, gravação WAV 16/24/float.
+- Analisador (RMS, pico, 12 bandas, correlação, transientes).
 
 **Critério:** gerar e gravar áudio sem falhas audíveis em testes controlados.
 

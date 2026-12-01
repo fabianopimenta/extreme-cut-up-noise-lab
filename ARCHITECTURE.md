@@ -14,11 +14,25 @@
 │  stream AAudio → shared → OpenSL · recuperação · fades    │
 ├──────────────────────────────────────────────────────────┤
 │ SignalChain (C++ puro, testável no host)                  │
-│  SineOscillator · WhiteNoise · SmoothedValue · Limiter    │
+│  NoisePlethora · ExtremeBass · Distortion · Svf/Formant   │
+│  Analyzer · Limiter · Recorder                            │
 └──────────────────────────────────────────────────────────┘
 ```
 
 `SignalChain` é deliberadamente independente de Android e Oboe. É o mesmo código que corre no aparelho e nos testes de host, o que impede a separação entre "o que o teste cobre" e "o que o app usa".
+
+## Grafo da Fase 2
+
+```text
+Noise Plethora ──► pan (potência constante) ──┐
+                                              ├──► distorção ──► filtro/formantes ──► gain ──► limiter ──► out
+Extreme Bass   ──► pan (potência constante) ──┘
+```
+
+- As duas fontes são somadas por canal depois do pan; não há VCA por fonte nesta fase (entra na Fase 3 com o mixer).
+- A distorção é aplicada por canal, depois da soma, para que os batimentos entre noise e bass também sejam moldados.
+- O filtro escolhe entre passa-baixo, passa-banda, passa-alto, banco de formantes e bypass. Em modo formante o cutoff e a ressonância ficam inativos na UI e no DSP.
+- O `Analyzer` lê o buffer final, depois do limiter, para que os medidores mostrem o que sai.
 
 ## Threads
 
@@ -28,6 +42,7 @@
 | Controlo (chamada JNI) | abrir/fechar stream, aplicar parâmetros | Pode bloquear; nunca corre no callback |
 | Áudio (Oboe) | `onAudioReady` → `SignalChain::render` | Sem alocação, locks, ficheiros, rede ou logging |
 | Recuperação (Oboe) | `onErrorAfterClose` | Reabre o stream fora da thread de áudio |
+| Escrita WAV | `Recorder::writerLoop` | Único sítio com I/O de disco; drena um anel sem locks |
 
 ### Contrato do callback
 
@@ -36,6 +51,7 @@
 - Nenhum objeto é criado por bloco. `render` usa apenas estado pré-alocado.
 - `sanitize()` garante que NaN/Inf não chegam à saída.
 - O medidor é calculado no próprio bloco e publicado em atómicos separados.
+- A gravação só copia para um anel SPSC de 512 k floats (~5,4 s estéreo). Se o disco atrasar, os blocos são descartados e contados em `droppedFrames`; o áudio nunca espera pelo disco.
 
 ## Arranque e paragem
 
@@ -69,13 +85,30 @@ O `AudioController` pertence a `EcunlApp` (a `Application`), não à Activity: o
 | `nativeSetMuted` | mute com rampa de 150 ms |
 | `nativePanic` | corte imediato (zera ganho e envelope do limiter) |
 | `nativeRms` / `nativePeak` | leitura de medidores |
+| `nativeCorrelation` / `nativeEnvelope` / `nativeTransientDensity` | analisador |
+| `nativeBand(index)` | magnitude de uma das 12 bandas |
 | `nativeSampleRate` / `nativeFramesPerBurst` | informação do stream |
 | `nativeBackend` | valor de `oboe::AudioApi`: 1 = OpenSL ES, 2 = AAudio (a enumeração não é a intuitiva) |
 | `nativeLatencyMs` | estimativa 2 × burst / taxa |
 | `nativeLastError` | última falha legível |
 | `nativeOpenLog` | registo das tentativas de abertura do stream |
+| `nativeStartRecording` / `nativeStopRecording` | abre/fecha o WAV e arranca o thread de escrita |
+| `nativeIsRecording` / `nativeRecordedFrames` / `nativeDroppedFrames` | estado da gravação |
+| `nativeRecordingPath` / `nativeRecordingError` | ficheiro e erro da gravação |
 
-IDs: `0` sine Hz, `1` sine level, `2` noise level, `3` master dB, `4` ceiling dB.
+IDs de parâmetro (`core/Params.h`, espelhados em `NativeEngine.kt`). A ordem é um contrato: só se acrescenta no fim.
+
+| ID | Parâmetro | ID | Parâmetro |
+|---|---|---|---|
+| 0 | noise level | 9 | distortion mix |
+| 1 | noise color | 10 | filter mode |
+| 2 | noise density | 11 | filter cutoff |
+| 3 | bass Hz | 12 | filter resonance |
+| 4 | bass level | 13 | formant morph |
+| 5 | bass FM | 14 | pan noise |
+| 6 | bass harmonics | 15 | pan bass |
+| 7 | distortion type | 16 | master dB |
+| 8 | distortion drive | 17 | ceiling dB |
 
 ## Direção para as fases seguintes
 
