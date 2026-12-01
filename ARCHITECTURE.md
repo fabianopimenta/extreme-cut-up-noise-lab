@@ -39,10 +39,14 @@
 
 ## Arranque e paragem
 
-1. `start()` tenta, por ordem: AAudio exclusive 48 kHz → AAudio shared 48 kHz → API por omissão/shared na taxa nativa.
+1. `start()` tenta, por ordem: AAudio shared 48 kHz → AAudio exclusive 48 kHz → AAudio shared na taxa nativa → API por omissão com conversão de formato. Cada tentativa falhada fica registada e é mostrada no diálogo INFO.
 2. A taxa real do stream é lida e o `SignalChain` é preparado com ela.
-3. O fade sobe em 150 ms. `stop()` desce o fade, espera 190 ms, pede paragem e fecha o stream.
-4. `setMuted(true)` é imediato (panic) e limpa o envelope do limiter.
+3. O fade sobe numa rampa linear de 150 ms. `stop()` desce a mesma rampa até zero exato, espera 190 ms e só então pede paragem e fecha o stream — nunca se corta o sinal a meio.
+4. `setMuted(true)` usa a rampa (sem clique). O panic tem caminho próprio: zera o ganho e o envelope do limiter no bloco seguinte.
+
+## Ciclo de vida
+
+`onPause` para o áudio com fade e memoriza se estava a tocar e se estava em mute; `onResume` reabre o stream e retoma apenas nesse caso. Sem isto, o sistema suspendia a saída no bloqueio do ecrã e o instrumento ficava mudo até ser reiniciado.
 
 ## Recuperação de rota
 
@@ -62,12 +66,14 @@
 | `nativeCreate` | cria `AudioEngine`, devolve handle |
 | `nativeStart` / `nativeStop` | abrir/fechar stream com fade |
 | `nativeSetParam(id, value)` | atómico, seguro com áudio a correr |
-| `nativeSetMuted` | silêncio imediato |
+| `nativeSetMuted` | mute com rampa de 150 ms |
+| `nativePanic` | corte imediato (zera ganho e envelope do limiter) |
 | `nativeRms` / `nativePeak` | leitura de medidores |
 | `nativeSampleRate` / `nativeFramesPerBurst` | informação do stream |
 | `nativeBackend` | 1 = AAudio, 2 = OpenSL ES |
 | `nativeLatencyMs` | estimativa 2 × burst / taxa |
 | `nativeLastError` | última falha legível |
+| `nativeOpenLog` | registo das tentativas de abertura do stream |
 
 IDs: `0` sine Hz, `1` sine level, `2` noise level, `3` master dB, `4` ceiling dB.
 

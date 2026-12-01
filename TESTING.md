@@ -14,6 +14,8 @@
 | `testChainFadeAndStereo` | fade sobe, canais L/R idênticos com fonte mono |
 | `testChainRespectsCeiling` | cadeia completa respeita −9 dB e usa a headroom |
 | `testFadeTargetReachesZero` | fade de paragem assenta em zero |
+| `testFadeOutIsRampNotCut` | rampa de 150 ms ± 1 bloco, monótona e a terminar em zero exato (regressão do STOP a cortar a seco) |
+| `testPanicIsSilent` | `panic()` zera a saída no bloco seguinte |
 
 ### Kotlin
 

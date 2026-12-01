@@ -14,10 +14,12 @@ Esta versão é a fundação do instrumento. Só os controlos descritos aqui exi
 | Controlo | Ação |
 |---|---|
 | ▶ PLAY | Pede foco de áudio, abre o stream e sobe o fade em 150 ms |
-| ■ STOP | Desce o fade, fecha o stream e liberta o foco |
-| PANIC / MUTE | Silencia imediatamente, leva o gain a −60 dB e para |
+| ■ STOP | Desce o fade em 150 ms até zero, fecha o stream e liberta o foco |
+| PANIC / MUTE | PANIC silencia de imediato (corte instantâneo, por desenho) e para; MUTE usa a rampa de 150 ms |
 
 Ao sair da aplicação o áudio é parado. O ecrã permanece ligado enquanto a app está ativa.
+
+Bloquear o ecrã ou mudar de aplicação para o áudio com fade; ao voltar, o stream é reaberto e a reprodução retoma apenas se estava a tocar antes.
 
 ## SOURCE (sinal de teste)
 
