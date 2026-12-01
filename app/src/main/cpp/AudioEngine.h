@@ -35,6 +35,7 @@ public:
 
     void setParam(int id, float value);
     void setMuted(bool muted);
+    void panic();
 
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream,
                                           void* audioData,
@@ -51,11 +52,15 @@ public:
     int32_t backend() const { return backend_.load(std::memory_order_relaxed); }
     float latencyMs() const;
     std::string lastError() const;
+    // Registo das tentativas de abertura do stream (backend, taxa, erro).
+    std::string openLog() const;
 
 private:
-    bool openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate);
+    bool openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate,
+                    bool allowConversion);
     void closeStreamLocked();
     void setLastError(const std::string& message);
+    void appendOpenLog(const std::string& line);
 
     mutable std::mutex controlMutex_;
     std::shared_ptr<oboe::AudioStream> stream_;
@@ -75,6 +80,7 @@ private:
 
     mutable std::mutex errorMutex_;
     std::string lastError_;
+    std::string openLog_;
 };
 
 }  // namespace ecunl

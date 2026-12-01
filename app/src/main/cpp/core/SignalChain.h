@@ -27,8 +27,11 @@ public:
     void setRunning(bool running);
     bool fadeSettled() const;
 
-    // Immediate silence, used by the panic path. Clears the limiter envelope.
+    // Silencia com a mesma rampa do transporte (sem clique).
     void setMuted(bool muted);
+
+    // Silencio imediato para o panic: zera o ganho e o envelope do limiter.
+    void panic();
 
     void render(float* interleaved, int frames, int channels);
 
@@ -45,14 +48,19 @@ private:
     SmoothedValue sineLevel_;
     SmoothedValue noiseLevel_;
     SmoothedValue masterGain_;
-    SmoothedValue fade_;
+    // Fade de arranque/paragem: rampa linear de 150 ms. Nao usa o smoother
+    // one-pole porque o fecho do stream exige que o ganho chegue mesmo a zero
+    // num tempo previsivel; um one-pole nunca "acaba" e o corte seria audivel.
+    std::atomic<float> fadeTarget_{0.0f};
+    std::atomic<float> fadeGain_{0.0f};
+    float fadeStep_ = 0.0f;
 
     std::atomic<float> sineFrequencyHz_{60.0f};
     std::atomic<float> pendingSineLevel_{0.35f};
     std::atomic<float> pendingNoiseLevel_{0.25f};
     std::atomic<float> pendingMasterGainDb_{-12.0f};
     std::atomic<float> pendingCeilingDb_{-1.0f};
-    std::atomic<bool> muted_{true};
+    std::atomic<bool> hardMuted_{true};
 
     float rms_[2] = {0.0f, 0.0f};
     float peak_[2] = {0.0f, 0.0f};

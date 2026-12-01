@@ -11,12 +11,15 @@ void SignalChain::prepare(double sampleRate) {
     sineLevel_.prepare(sampleRate_, 20.0f);
     noiseLevel_.prepare(sampleRate_, 20.0f);
     masterGain_.prepare(sampleRate_, 20.0f);
-    fade_.prepare(sampleRate_, 150.0f);
+
+    // 150 ms exatos, independentes do smoother dos ganhos.
+    fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.150));
+    fadeGain_.store(0.0f, std::memory_order_relaxed);
+    fadeTarget_.store(0.0f, std::memory_order_relaxed);
 
     sineLevel_.reset(pendingSineLevel_.load(std::memory_order_relaxed));
     noiseLevel_.reset(pendingNoiseLevel_.load(std::memory_order_relaxed));
     masterGain_.reset(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
-    fade_.reset(0.0f);
 
     rms_[0] = rms_[1] = 0.0f;
     peak_[0] = peak_[1] = 0.0f;
@@ -26,7 +29,8 @@ void SignalChain::reset() {
     sine_.reset();
     limiter_.reset();
     noise_.seed(0x5EED1234u);
-    fade_.reset(0.0f);
+    fadeGain_.store(0.0f, std::memory_order_relaxed);
+    fadeTarget_.store(0.0f, std::memory_order_relaxed);
     rms_[0] = rms_[1] = 0.0f;
     peak_[0] = peak_[1] = 0.0f;
 }
@@ -52,18 +56,28 @@ void SignalChain::setCeilingDb(float db) {
 }
 
 void SignalChain::setRunning(bool running) {
-    fade_.setTarget(running ? 1.0f : 0.0f);
+    fadeTarget_.store(running ? 1.0f : 0.0f, std::memory_order_relaxed);
 }
 
 bool SignalChain::fadeSettled() const {
-    return fade_.settled();
+    return fadeGain_.load(std::memory_order_relaxed) ==
+           fadeTarget_.load(std::memory_order_relaxed);
 }
 
 void SignalChain::setMuted(bool muted) {
-    muted_.store(muted, std::memory_order_relaxed);
     if (muted) {
-        limiter_.reset();
+        fadeTarget_.store(0.0f, std::memory_order_relaxed);
+    } else {
+        hardMuted_.store(false, std::memory_order_relaxed);
+        fadeTarget_.store(1.0f, std::memory_order_relaxed);
     }
+}
+
+void SignalChain::panic() {
+    hardMuted_.store(true, std::memory_order_relaxed);
+    fadeTarget_.store(0.0f, std::memory_order_relaxed);
+    fadeGain_.store(0.0f, std::memory_order_relaxed);
+    limiter_.reset();
 }
 
 void SignalChain::render(float* interleaved, int frames, int channels) {
@@ -77,17 +91,25 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
     masterGain_.setTarget(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
     limiter_.setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
 
-    const bool muted = muted_.load(std::memory_order_relaxed);
+    const bool hardMuted = hardMuted_.load(std::memory_order_relaxed);
 
     double sumSquares[2] = {0.0, 0.0};
     float blockPeak[2] = {0.0f, 0.0f};
 
+    const float fadeTarget = fadeTarget_.load(std::memory_order_relaxed);
+    float fade = fadeGain_.load(std::memory_order_relaxed);
+
     for (int frame = 0; frame < frames; ++frame) {
+        if (fade != fadeTarget) {
+            fade = (fadeTarget > fade) ? std::min(fade + fadeStep_, fadeTarget)
+                                       : std::max(fade - fadeStep_, fadeTarget);
+        }
+
         float sample = sine_.process() * sineLevel_.next();
         sample += noise_.process() * noiseLevel_.next();
-        sample *= masterGain_.next() * fade_.next();
+        sample *= masterGain_.next() * fade;
 
-        if (muted) {
+        if (hardMuted) {
             sample = 0.0f;
         } else {
             sample = limiter_.process(sample);
@@ -99,6 +121,8 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
             interleaved[frame * channels + channel] = sample;
         }
     }
+
+    fadeGain_.store(fade, std::memory_order_relaxed);
 
     const int measuredChannels = channels < 2 ? channels : 2;
     for (int frame = 0; frame < frames; ++frame) {

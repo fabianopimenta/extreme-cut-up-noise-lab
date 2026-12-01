@@ -99,19 +99,24 @@ void testLimiterCeiling() {
     CHECK(maximum <= ceiling + 1.0e-4f);
 }
 
-void testMutedOutputIsSilent() {
+void testPanicIsSilent() {
     ecunl::SignalChain chain;
     chain.prepare(kSampleRate);
     chain.setSineLevel(1.0f);
     chain.setNoiseLevel(1.0f);
     chain.setMasterGainDb(0.0f);
-    chain.setMuted(true);
+    chain.setMuted(false);
     chain.setRunning(true);
 
-    std::vector<float> buffer(192 * 2, 1.0f);
-    for (int block = 0; block < 100; ++block) {
+    std::vector<float> buffer(192 * 2, 0.0f);
+    for (int block = 0; block < 60; ++block) {
         chain.render(buffer.data(), 192, 2);
     }
+    CHECK(chain.rms(0) > 0.1f);
+
+    chain.panic();
+
+    chain.render(buffer.data(), 192, 2);
     for (float value : buffer) {
         CHECK(value == 0.0f);
     }
@@ -179,6 +184,49 @@ void testFadeTargetReachesZero() {
     CHECK(chain.fadeSettled());
 }
 
+// Regressao do defeito reportado no aparelho: STOP cortava o audio a seco.
+// A rampa de 150 ms tem de ser continua, monotona e terminar em zero exato.
+void testFadeOutIsRampNotCut() {
+    ecunl::SignalChain chain;
+    chain.setSineFrequency(2000.0f);
+    chain.setSineLevel(0.5f);
+    chain.setNoiseLevel(0.0f);
+    chain.setMasterGainDb(0.0f);
+    chain.setCeilingDb(0.0f);
+    chain.prepare(kSampleRate);
+    chain.setMuted(false);
+    chain.setRunning(true);
+
+    std::vector<float> buffer(192 * 2, 0.0f);
+    for (int block = 0; block < 100 && !chain.fadeSettled(); ++block) {
+        chain.render(buffer.data(), 192, 2);
+    }
+    CHECK(chain.fadeSettled());
+
+    chain.setRunning(false);
+
+    int blocks = 0;
+    float previousPeak = 0.5f;
+    bool monotonic = true;
+    while (!chain.fadeSettled() && blocks < 1000) {
+        chain.render(buffer.data(), 192, 2);
+        float peak = 0.0f;
+        for (float value : buffer) {
+            peak = std::max(peak, std::fabs(value));
+        }
+        if (peak > previousPeak + 1.0e-4f) {
+            monotonic = false;
+        }
+        previousPeak = peak;
+        ++blocks;
+    }
+
+    CHECK(chain.fadeSettled());
+    CHECK(monotonic);
+    // 150 ms a 48 kHz = 7200 amostras = 37,5 blocos de 192.
+    CHECK(blocks >= 36 && blocks <= 39);
+}
+
 }  // namespace
 
 int main() {
@@ -186,10 +234,11 @@ int main() {
     testWhiteNoiseBounds();
     testSmoothedValueConverges();
     testLimiterCeiling();
-    testMutedOutputIsSilent();
+    testPanicIsSilent();
     testChainFadeAndStereo();
     testChainRespectsCeiling();
     testFadeTargetReachesZero();
+    testFadeOutIsRampNotCut();
 
     if (failures == 0) {
         std::printf("All DSP tests passed.\n");

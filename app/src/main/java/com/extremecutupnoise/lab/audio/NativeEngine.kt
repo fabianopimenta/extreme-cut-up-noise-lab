@@ -32,6 +32,11 @@ class NativeEngine : AutoCloseable {
         if (current != 0L) nativeSetMuted(current, muted)
     }
 
+    fun panic() {
+        val current = synchronized(lock) { handle }
+        if (current != 0L) nativePanic(current)
+    }
+
     fun rms(channel: Int): Float {
         val current = synchronized(lock) { handle }
         return if (current != 0L) nativeRms(current, channel) else 0f
@@ -57,6 +62,10 @@ class NativeEngine : AutoCloseable {
         if (handle == 0L) null else nativeLastError(handle)
     }
 
+    fun openLog(): String = synchronized(lock) {
+        if (handle == 0L) "" else nativeOpenLog(handle) ?: ""
+    }
+
     override fun close() = synchronized(lock) {
         if (handle != 0L) {
             nativeStop(handle)
@@ -72,6 +81,7 @@ class NativeEngine : AutoCloseable {
     private external fun nativeIsRunning(handle: Long): Boolean
     private external fun nativeSetParam(handle: Long, id: Int, value: Float)
     private external fun nativeSetMuted(handle: Long, muted: Boolean)
+    private external fun nativePanic(handle: Long)
     private external fun nativeRms(handle: Long, channel: Int): Float
     private external fun nativePeak(handle: Long, channel: Int): Float
     private external fun nativeUnderruns(handle: Long): Int
@@ -80,6 +90,7 @@ class NativeEngine : AutoCloseable {
     private external fun nativeBackend(handle: Long): Int
     private external fun nativeLatencyMs(handle: Long): Float
     private external fun nativeLastError(handle: Long): String?
+    private external fun nativeOpenLog(handle: Long): String?
 
     companion object {
         const val PARAM_SINE_HZ = 0

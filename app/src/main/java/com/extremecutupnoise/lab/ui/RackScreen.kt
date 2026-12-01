@@ -543,6 +543,9 @@ private fun InfoDialog(state: EngineUiState, onDismiss: () -> Unit) {
                 Text("Latência estimada: ${String.format("%.1f", state.latencyMs)} ms", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("Backend: ${if (state.backend == 1) "AAudio" else if (state.backend == 2) "OpenSL ES" else "não aberto"}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("Underruns: ${state.underruns}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                if (state.openLog.isNotEmpty()) {
+                    Text("Abertura: ${state.openLog}", color = Ecunl.TextDim, fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Fase 1 entrega apenas o motor, o limiter, o medidor e o shell de interface. Cut-up, sampler, granular, sequenciador e feedback pertencem às fases seguintes e não estão simulados.",

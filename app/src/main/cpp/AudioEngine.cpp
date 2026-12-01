@@ -3,6 +3,7 @@
 #include <android/log.h>
 
 #include <chrono>
+#include <cstdio>
 #include <thread>
 
 namespace ecunl {
@@ -26,11 +27,22 @@ bool AudioEngine::start() {
     }
 
     desired_.store(true, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> logLock(errorMutex_);
+        openLog_.clear();
+    }
 
+    // Ordem das tentativas. Shared antes de Exclusive: o modo exclusivo falha
+    // em muitos aparelhos quando a taxa pedida nao e' a nativa do hardware.
+    // Nos caminhos AAudio a conversao fica desligada para nao forcar a camada
+    // filtrada do Oboe; so o ultimo recurso a aceita.
     const bool opened =
-        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Exclusive, kPreferredSampleRate) ||
-        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, kPreferredSampleRate) ||
-        openStream(oboe::AudioApi::Unspecified, oboe::SharingMode::Shared, 0);
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, kPreferredSampleRate,
+                   false) ||
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Exclusive, kPreferredSampleRate,
+                   false) ||
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, 0, false) ||
+        openStream(oboe::AudioApi::Unspecified, oboe::SharingMode::Shared, 0, true);
 
     if (!opened || !stream_) {
         running_.store(false, std::memory_order_release);
@@ -60,6 +72,13 @@ bool AudioEngine::start() {
                         "Audio started: %.0f Hz, burst %d, api %d, latency ~%.1f ms",
                         static_cast<double>(rate), stream_->getFramesPerBurst(),
                         static_cast<int32_t>(stream_->getAudioApi()), latencyMs());
+    {
+        char line[160];
+        std::snprintf(line, sizeof(line), "ok api=%d rate=%d burst=%d",
+                      static_cast<int32_t>(stream_->getAudioApi()), rate,
+                      stream_->getFramesPerBurst());
+        appendOpenLog(line);
+    }
     return true;
 }
 
@@ -80,7 +99,8 @@ void AudioEngine::stop() {
     running_.store(false, std::memory_order_release);
 }
 
-bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate) {
+bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate,
+                             bool allowConversion) {
     oboe::AudioStreamBuilder builder;
     builder.setDirection(oboe::Direction::Output)
         ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
@@ -92,9 +112,13 @@ bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int3
         ->setFramesPerDataCallback(kFramesPerCallback)
         ->setDataCallback(this)
         ->setErrorCallback(this)
-        ->setAudioApi(api)
-        ->setChannelConversionAllowed(true)
-        ->setFormatConversionAllowed(true);
+        ->setAudioApi(api);
+
+    if (allowConversion) {
+        builder.setChannelConversionAllowed(true)
+            ->setFormatConversionAllowed(true)
+            ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium);
+    }
 
     if (sampleRate > 0) {
         builder.setSampleRate(sampleRate);
@@ -106,6 +130,11 @@ bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int3
         __android_log_print(ANDROID_LOG_WARN, kLogTag, "openStream(api %d, sharing %d) failed: %s",
                             static_cast<int>(api), static_cast<int>(sharing),
                             oboe::convertToText(result));
+        char line[160];
+        std::snprintf(line, sizeof(line), "api=%d %s %d: %s", static_cast<int>(api),
+                      sharing == oboe::SharingMode::Exclusive ? "excl" : "shared", sampleRate,
+                      oboe::convertToText(result));
+        appendOpenLog(line);
         return false;
     }
 
@@ -146,6 +175,11 @@ void AudioEngine::setParam(int id, float value) {
 void AudioEngine::setMuted(bool muted) {
     muted_.store(muted, std::memory_order_relaxed);
     chain_.setMuted(muted);
+}
+
+void AudioEngine::panic() {
+    muted_.store(true, std::memory_order_relaxed);
+    chain_.panic();
 }
 
 oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
@@ -220,6 +254,19 @@ float AudioEngine::latencyMs() const {
 std::string AudioEngine::lastError() const {
     std::lock_guard<std::mutex> lock(errorMutex_);
     return lastError_;
+}
+
+std::string AudioEngine::openLog() const {
+    std::lock_guard<std::mutex> lock(errorMutex_);
+    return openLog_;
+}
+
+void AudioEngine::appendOpenLog(const std::string& line) {
+    std::lock_guard<std::mutex> lock(errorMutex_);
+    if (!openLog_.empty()) {
+        openLog_ += " | ";
+    }
+    openLog_ += line;
 }
 
 void AudioEngine::setLastError(const std::string& message) {

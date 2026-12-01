@@ -37,6 +37,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        controller.suspendForBackground()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller.resumeAfterBackground()
+    }
+
     override fun onDestroy() {
         controller.close()
         super.onDestroy()

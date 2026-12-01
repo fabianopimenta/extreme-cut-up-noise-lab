@@ -26,6 +26,7 @@ data class EngineUiState(
     val latencyMs: Float = 0f,
     val backend: Int = 0,
     val underruns: Int = 0,
+    val openLog: String = "",
     val error: String? = null,
 )
 
@@ -45,6 +46,8 @@ class AudioController(context: Context) : AutoCloseable {
 
     private var focusRequest: AudioFocusRequest? = null
     private var closed = false
+    private var resumePending = false
+    private var resumeMuted = false
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -96,12 +99,16 @@ class AudioController(context: Context) : AutoCloseable {
                 burst = engine.framesPerBurst(),
                 latencyMs = engine.latencyMs(),
                 backend = engine.backend(),
+                openLog = engine.openLog(),
             )
         }
     }
 
+    /**
+     * Paragem normal: o motor desce o fade de 150 ms e só depois fecha o
+     * stream. Nao se silencia antes, senao o corte seria imediato.
+     */
     fun stop() {
-        engine.setMuted(true)
         engine.stop()
         abandonFocus()
         _state.update {
@@ -117,9 +124,29 @@ class AudioController(context: Context) : AutoCloseable {
         }
     }
 
-    /** Emergency path: silence, then stop. The stream is closed after the fade. */
+    /**
+     * Chamado em onPause (bloqueio do ecrã, mudança de app): o áudio para com
+     * fade e o estado fica memorizado para retomar em onResume.
+     */
+    fun suspendForBackground() {
+        if (closed) return
+        val current = _state.value
+        resumePending = current.running
+        resumeMuted = current.muted
+        if (resumePending) stop()
+    }
+
+    /** Chamado em onResume: retoma apenas se estava a tocar antes. */
+    fun resumeAfterBackground() {
+        if (closed || !resumePending) return
+        resumePending = false
+        start()
+        if (resumeMuted && _state.value.running) setMuted(true)
+    }
+
+    /** Emergency path: hard silence, then close the stream. */
     fun panic() {
-        engine.setMuted(true)
+        engine.panic()
         setMasterDb(-60f)
         stop()
     }

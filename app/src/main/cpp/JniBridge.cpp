@@ -66,6 +66,14 @@ Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeSetMuted(JNIEnv*, jobjec
     }
 }
 
+JNIEXPORT void JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativePanic(JNIEnv*, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->panic();
+    }
+}
+
 JNIEXPORT jfloat JNICALL
 Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeRms(JNIEnv*, jobject, jlong handle,
                                                             jint channel) {
@@ -116,6 +124,13 @@ Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeLastError(JNIEnv* env, j
                                                                   jlong handle) {
     auto* engine = fromHandle(handle);
     const std::string message = engine != nullptr ? engine->lastError() : std::string();
+    return env->NewStringUTF(message.c_str());
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeOpenLog(JNIEnv* env, jobject, jlong handle) {
+    auto* engine = fromHandle(handle);
+    const std::string message = engine != nullptr ? engine->openLog() : std::string();
     return env->NewStringUTF(message.c_str());
 }
 
