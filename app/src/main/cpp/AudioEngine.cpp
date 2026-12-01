@@ -66,6 +66,10 @@ bool AudioEngine::start() {
         openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Exclusive, kPreferredSampleRate,
                    false) ||
         openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, 0, false) ||
+        // Efeitos de marca (Dolby, Mi Sound, Diract) recusam o caminho de baixa
+        // latencia em varios aparelhos; o modo normal costuma abrir na mesma.
+        openStream(oboe::AudioApi::AAudio, oboe::SharingMode::Shared, kPreferredSampleRate, false,
+                   oboe::PerformanceMode::None) ||
         openStream(oboe::AudioApi::Unspecified, oboe::SharingMode::Shared, 0, true);
 
     if (!opened || !stream_) {
@@ -124,10 +128,10 @@ void AudioEngine::stop() {
 }
 
 bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate,
-                             bool allowConversion) {
+                             bool allowConversion, oboe::PerformanceMode performanceMode) {
     oboe::AudioStreamBuilder builder;
     builder.setDirection(oboe::Direction::Output)
-        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setPerformanceMode(performanceMode)
         ->setSharingMode(sharing)
         ->setFormat(oboe::AudioFormat::Float)
         ->setChannelCount(kChannelCount)
@@ -154,10 +158,10 @@ bool AudioEngine::openStream(oboe::AudioApi api, oboe::SharingMode sharing, int3
         __android_log_print(ANDROID_LOG_WARN, kLogTag, "openStream(api %d, sharing %d) failed: %s",
                             static_cast<int>(api), static_cast<int>(sharing),
                             oboe::convertToText(result));
-        char line[160];
-        std::snprintf(line, sizeof(line), "api=%d %s %d: %s", static_cast<int>(api),
+        char line[176];
+        std::snprintf(line, sizeof(line), "api=%d %s %d pm=%d: %s", static_cast<int>(api),
                       sharing == oboe::SharingMode::Exclusive ? "excl" : "shared", sampleRate,
-                      oboe::convertToText(result));
+                      static_cast<int>(performanceMode), oboe::convertToText(result));
         appendOpenLog(line);
         return false;
     }

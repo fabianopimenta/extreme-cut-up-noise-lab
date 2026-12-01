@@ -39,7 +39,7 @@
 
 ## Arranque e paragem
 
-1. `start()` tenta, por ordem: AAudio shared 48 kHz → AAudio exclusive 48 kHz → AAudio shared na taxa nativa → API por omissão com conversão de formato. Cada tentativa falhada fica registada e é mostrada no diálogo INFO.
+1. `start()` tenta, por ordem: AAudio shared 48 kHz → AAudio exclusive 48 kHz → AAudio shared na taxa nativa → AAudio shared 48 kHz em modo de performance normal (alguns efeitos de marca recusam o caminho de baixa latência) → API por omissão com conversão de formato. Cada tentativa falhada fica registada com backend, taxa, modo e erro, e é mostrada no diálogo INFO.
 2. A taxa real do stream é lida e o `SignalChain` é preparado com ela.
 3. O fade sobe numa rampa linear de 150 ms. `stop()` desce a mesma rampa até zero exato, espera 190 ms e só então pede paragem e fecha o stream — nunca se corta o sinal a meio.
 4. `setMuted(true)` usa a rampa (sem clique). O panic tem caminho próprio: zera o ganho e o envelope do limiter no bloco seguinte e não altera o GAIN do utilizador.

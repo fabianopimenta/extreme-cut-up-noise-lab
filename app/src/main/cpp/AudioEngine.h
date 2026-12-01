@@ -57,7 +57,8 @@ public:
 
 private:
     bool openStream(oboe::AudioApi api, oboe::SharingMode sharing, int32_t sampleRate,
-                    bool allowConversion);
+                    bool allowConversion,
+                    oboe::PerformanceMode performanceMode = oboe::PerformanceMode::LowLatency);
     void closeStreamLocked();
     void setLastError(const std::string& message);
     void appendOpenLog(const std::string& line);

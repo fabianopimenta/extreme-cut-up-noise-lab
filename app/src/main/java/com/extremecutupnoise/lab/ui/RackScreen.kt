@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -524,7 +526,12 @@ private fun InfoDialog(state: EngineUiState, onDismiss: () -> Unit) {
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text("Sample rate: ${state.sampleRate} Hz", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("Frames por callback: ${state.burst}", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("Latência estimada: ${String.format("%.1f", state.latencyMs)} ms", color = Ecunl.TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
