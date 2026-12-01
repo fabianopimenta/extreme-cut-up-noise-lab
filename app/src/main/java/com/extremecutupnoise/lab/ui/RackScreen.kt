@@ -23,7 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.extremecutupnoise.lab.audio.AudioController
 import com.extremecutupnoise.lab.audio.EngineUiState
@@ -62,24 +58,12 @@ import kotlin.math.roundToInt
 @Composable
 fun RackScreen(controller: AudioController) {
     val state by controller.state.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
     var showInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
             controller.refreshMeters()
             delay(33L)
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) controller.stop()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            controller.stop()
         }
     }
 
@@ -93,7 +77,10 @@ fun RackScreen(controller: AudioController) {
             state = state,
             onPlay = controller::start,
             onStop = controller::stop,
-            onInfo = { showInfo = true },
+            onInfo = {
+                controller.refreshEngineInfo()
+                showInfo = true
+            },
         )
 
         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -424,7 +411,7 @@ private fun SafetyPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Led(active = true, color = Ecunl.Red, size = 8.dp)
-                Text("PANIC / MUTE", style = LabelStyle.copy(fontSize = 10.sp), color = Ecunl.Red)
+                Text("PANIC", style = LabelStyle.copy(fontSize = 10.sp), color = Ecunl.Red)
             }
         }
         Spacer(Modifier.height(10.dp))

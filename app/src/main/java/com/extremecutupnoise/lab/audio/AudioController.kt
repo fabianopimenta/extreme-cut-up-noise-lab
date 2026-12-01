@@ -46,8 +46,6 @@ class AudioController(context: Context) : AutoCloseable {
 
     private var focusRequest: AudioFocusRequest? = null
     private var closed = false
-    private var resumePending = false
-    private var resumeMuted = false
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -102,6 +100,7 @@ class AudioController(context: Context) : AutoCloseable {
                 openLog = engine.openLog(),
             )
         }
+        startKeepAlive()
     }
 
     /**
@@ -110,6 +109,7 @@ class AudioController(context: Context) : AutoCloseable {
      */
     fun stop() {
         engine.stop()
+        stopKeepAlive()
         abandonFocus()
         _state.update {
             it.copy(
@@ -125,29 +125,27 @@ class AudioController(context: Context) : AutoCloseable {
     }
 
     /**
-     * Chamado em onPause (bloqueio do ecrã, mudança de app): o áudio para com
-     * fade e o estado fica memorizado para retomar em onResume.
+     * O áudio continua com o ecrã bloqueado: um serviço em primeiro plano
+     * mantém o processo vivo enquanto o motor está a tocar.
      */
-    fun suspendForBackground() {
-        if (closed) return
-        val current = _state.value
-        resumePending = current.running
-        resumeMuted = current.muted
-        if (resumePending) stop()
+    private fun startKeepAlive() {
+        try {
+            AudioKeepAliveService.start(appContext)
+        } catch (e: RuntimeException) {
+            // Restrição de arranque em segundo plano: o áudio continua, mas
+            // sem garantia de sobreviver ao bloqueio do ecrã.
+            _state.update { it.copy(error = "Serviço em segundo plano indisponível: ${e.message}") }
+        }
     }
 
-    /** Chamado em onResume: retoma apenas se estava a tocar antes. */
-    fun resumeAfterBackground() {
-        if (closed || !resumePending) return
-        resumePending = false
-        start()
-        if (resumeMuted && _state.value.running) setMuted(true)
+    private fun stopKeepAlive() {
+        AudioKeepAliveService.stop(appContext)
     }
 
-    /** Emergency path: hard silence, then close the stream. */
+    /** Emergency path: hard silence, then close the stream. O gain do utilizador
+     *  nao e' alterado, para que o proximo PLAY volte ao nivel definido. */
     fun panic() {
         engine.panic()
-        setMasterDb(-60f)
         stop()
     }
 
@@ -202,6 +200,21 @@ class AudioController(context: Context) : AutoCloseable {
                 burst = engine.framesPerBurst(),
                 latencyMs = engine.latencyMs(),
                 backend = engine.backend(),
+            )
+        }
+    }
+
+    /** Recolhe o estado do motor para o dialogo INFO (inclui o registo de abertura). */
+    fun refreshEngineInfo() {
+        if (closed) return
+        _state.update {
+            it.copy(
+                sampleRate = engine.sampleRate(),
+                burst = engine.framesPerBurst(),
+                latencyMs = engine.latencyMs(),
+                backend = engine.backend(),
+                underruns = engine.underruns(),
+                openLog = engine.openLog(),
             )
         }
     }

@@ -15,11 +15,18 @@ Esta versão é a fundação do instrumento. Só os controlos descritos aqui exi
 |---|---|
 | ▶ PLAY | Pede foco de áudio, abre o stream e sobe o fade em 150 ms |
 | ■ STOP | Desce o fade em 150 ms até zero, fecha o stream e liberta o foco |
-| PANIC / MUTE | PANIC silencia de imediato (corte instantâneo, por desenho) e para; MUTE usa a rampa de 150 ms |
+| PANIC | Corta o som de imediato (por desenho, é emergência) e para o motor. O GAIN não é alterado |
+| MUTE | Painel MASTER: silencia e volta com a rampa de 150 ms, sem estalo |
 
-Ao sair da aplicação o áudio é parado. O ecrã permanece ligado enquanto a app está ativa.
+O ecrã permanece ligado enquanto a app está visível.
 
-Bloquear o ecrã ou mudar de aplicação para o áudio com fade; ao voltar, o stream é reaberto e a reprodução retoma apenas se estava a tocar antes.
+## Segundo plano
+
+O áudio **continua a tocar** com o ecrã bloqueado ou noutra aplicação. Enquanto o motor está ativo aparece uma notificação persistente **MOTOR DE ÁUDIO ATIVO** com um botão **PARAR**; a partir daí o Android mantém o processo em primeiro plano e o aparelho não dorme.
+
+Se a notificação não aparecer, autorize as notificações da app nas definições do sistema — o áudio toca na mesma, mas o sistema pode encerrar o processo mais cedo.
+
+Ao premir STOP (na app ou na notificação) o serviço termina e a notificação desaparece.
 
 ## SOURCE (sinal de teste)
 

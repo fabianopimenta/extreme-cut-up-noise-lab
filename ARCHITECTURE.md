@@ -42,11 +42,11 @@
 1. `start()` tenta, por ordem: AAudio shared 48 kHz → AAudio exclusive 48 kHz → AAudio shared na taxa nativa → API por omissão com conversão de formato. Cada tentativa falhada fica registada e é mostrada no diálogo INFO.
 2. A taxa real do stream é lida e o `SignalChain` é preparado com ela.
 3. O fade sobe numa rampa linear de 150 ms. `stop()` desce a mesma rampa até zero exato, espera 190 ms e só então pede paragem e fecha o stream — nunca se corta o sinal a meio.
-4. `setMuted(true)` usa a rampa (sem clique). O panic tem caminho próprio: zera o ganho e o envelope do limiter no bloco seguinte.
+4. `setMuted(true)` usa a rampa (sem clique). O panic tem caminho próprio: zera o ganho e o envelope do limiter no bloco seguinte e não altera o GAIN do utilizador.
 
 ## Ciclo de vida
 
-`onPause` para o áudio com fade e memoriza se estava a tocar e se estava em mute; `onResume` reabre o stream e retoma apenas nesse caso. Sem isto, o sistema suspendia a saída no bloqueio do ecrã e o instrumento ficava mudo até ser reiniciado.
+O `AudioController` pertence a `EcunlApp` (a `Application`), não à Activity: o motor sobrevive a mudanças de configuração e continua a tocar com o ecrã bloqueado. Enquanto há áudio, `AudioKeepAliveService` corre em primeiro plano (`mediaPlayback`) com uma notificação persistente e um wakelock parcial; `stop()` encerra o serviço e liberta o wakelock. A Activity já não para o motor em `onPause` — antes disso, o sistema suspendia a saída no bloqueio do ecrã e o instrumento ficava mudo até ser reiniciado.
 
 ## Recuperação de rota
 

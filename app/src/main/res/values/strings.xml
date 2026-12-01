@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Extreme Cut-Up Noise Lab</string>
+    <string name="notif_channel_name">Motor de áudio</string>
+    <string name="notif_title">MOTOR DE ÁUDIO ATIVO</string>
+    <string name="notif_text">A tocar em segundo plano</string>
+    <string name="notif_stop">PARAR</string>
 </resources>

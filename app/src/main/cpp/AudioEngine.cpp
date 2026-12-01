@@ -1,6 +1,8 @@
 #include "AudioEngine.h"
 
 #include <android/log.h>
+#include <dlfcn.h>
+#include <oboe/Utilities.h>
 
 #include <chrono>
 #include <cstdio>
@@ -30,6 +32,28 @@ bool AudioEngine::start() {
     {
         std::lock_guard<std::mutex> logLock(errorMutex_);
         openLog_.clear();
+    }
+    {
+        char line[96];
+        std::snprintf(line, sizeof(line), "sdk=%d aaudio sup=%d rec=%d",
+                      oboe::getSdkVersion(),
+                      oboe::AudioStreamBuilder::isAAudioSupported() ? 1 : 0,
+                      oboe::AudioStreamBuilder::isAAudioRecommended() ? 1 : 0);
+        appendOpenLog(line);
+    }
+    {
+        // Sonda independente: se o Oboe diz que o AAudio nao existe, isto diz
+        // por que razao o dlopen falhou (o Oboe engole o dlerror).
+        void* probe = dlopen("libaaudio.so", RTLD_NOW);
+        char line[256];
+        if (probe != nullptr) {
+            std::snprintf(line, sizeof(line), "libaaudio=ok");
+        } else {
+            const char* reason = dlerror();
+            std::snprintf(line, sizeof(line), "libaaudio=fail(%s)",
+                          reason != nullptr ? reason : "?");
+        }
+        appendOpenLog(line);
     }
 
     // Ordem das tentativas. Shared antes de Exclusive: o modo exclusivo falha
