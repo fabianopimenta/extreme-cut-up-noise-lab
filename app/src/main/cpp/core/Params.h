@@ -5,36 +5,42 @@ namespace ecunl {
 // Identificadores de parâmetro partilhados com o Kotlin (NativeEngine.kt).
 // A ordem é um contrato: não reutilizar números, só acrescentar no fim.
 enum ParamId : int {
-    kParamNoiseLevel = 0,
-    kParamNoiseColor = 1,
-    kParamNoiseDensity = 2,
+    // Global master parameters
+    kParamMasterDb = 0,
+    kParamCeilingDb = 1,
+    kParamFeedbackGain = 2,
 
-    kParamBassHz = 3,
-    kParamBassLevel = 4,
-    kParamBassFm = 5,
-    kParamBassHarmonics = 6,
+    // Lane 0 (No-Input Feedback)
+    kParamLane0Active = 3,
+    kParamLane0PanRoute = 4,
+    kParamLane0Destruction = 5,
+    kParamLane0CutRate = 6,
+    kParamLane0SilenceRatio = 7,
+    kParamLane0Level = 8,
 
-    kParamDistortionType = 7,
-    kParamDistortionDrive = 8,
-    kParamDistortionMix = 9,
+    // Lane 1 (Piezo / Sucata Metálica)
+    kParamLane1Active = 9,
+    kParamLane1PanRoute = 10,
+    kParamLane1Destruction = 11,
+    kParamLane1CutRate = 12,
+    kParamLane1SilenceRatio = 13,
+    kParamLane1Level = 14,
 
-    kParamFilterMode = 10,
-    kParamFilterCutoff = 11,
-    kParamFilterResonance = 12,
-    kParamFormantMorph = 13,
+    // Lane 2 (Fita Cassete / Sub-Massa)
+    kParamLane2Active = 15,
+    kParamLane2PanRoute = 16,
+    kParamLane2Destruction = 17,
+    kParamLane2CutRate = 18,
+    kParamLane2SilenceRatio = 19,
+    kParamLane2Level = 20,
 
-    kParamPanNoise = 14,
-    kParamPanBass = 15,
-
-    kParamMasterDb = 16,
-    kParamCeilingDb = 17,
-    kParamFeedbackGain = 18,
-    kParamCutUpEnabled = 19,
-    kParamCutUpDensity = 20,
-    kParamCutUpProbability = 21,
-
-    kParamHardPanMode = 22,
-    kParamInstability = 23,
+    // Lane 3 (Circuit Bend / Glitch)
+    kParamLane3Active = 21,
+    kParamLane3PanRoute = 22,
+    kParamLane3Destruction = 23,
+    kParamLane3CutRate = 24,
+    kParamLane3SilenceRatio = 25,
+    kParamLane3Level = 26,
 };
 
 enum FilterModeId : int {

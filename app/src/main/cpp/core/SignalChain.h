@@ -220,39 +220,21 @@ private:
 
     double sampleRate_ = 48000.0;
 
-    // Fontes independentes por canal (dual-mono descorrelacionado).
-    NoisePlethora noiseL_;
-    NoisePlethora noiseR_;
-    ExtremeBass bassL_;
-    ExtremeBass bassR_;
-
-    // Estágios de distorção por canal (estágio 1 e estágio 2).
-    Distortion distortionL_[2];
-    Distortion distortionR_[2];
-
-    // Filtros SVF por canal (estágio 2 — band-pass de ressonância extrema).
-    Svf filterL_[2];
-    Svf filterR_[2];
-
-    // Bancos de formantes por canal.
-    FormantBank formantL_[2];
-    FormantBank formantR_[2];
-
-    // Limiters independentes por canal (nunca linked).
-    Limiter limiterL_[2];
-    Limiter limiterR_[2];
-
-    // Cut-Up Engine por canal (hard discontinuity + silêncio absoluto).
-    CutUpEngine cutupL_;
-    CutUpEngine cutupR_;
-
-    // HPF 4ª ordem @ 30 Hz (duas instâncias em cascata por canal).
-    BiquadHPF hpfL_;
-    BiquadHPF hpfR_;
-
-    // S&H Wow & Flutter por canal.
-    SAndH snhL_;
-    SAndH snhR_;
+    // Estrutura de Lane (4 lanes independentes).
+    struct Lane {
+        NoisePlethora noise;
+        ExtremeBass bass;
+        Distortion distortion[2];
+        Svf filter[2];
+        FormantBank formant[2];
+        CutUpEngine cutup;
+        Limiter limiter[2];
+        
+        bool active = false;
+        int panRoute = 0; // 0=L, 1=R, 2=L<->R
+        float level = 0.5f;
+    };
+    Lane lanes_[4];
 
     Analyzer analyzer_;
 

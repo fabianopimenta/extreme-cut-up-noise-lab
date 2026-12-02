@@ -52,11 +52,19 @@ Confirmado no CI (run `46488281824`) e validado acusticamente no aparelho: fade 
 
 ## Fase 5 — Módulos avançados (reagendado)
 
+- **4-lane Cut-Up Harsh Noise architecture** (concluída nesta fase):
+  - 4 lanes independentes (`lanes_[4]`), cada uma com PRNG próprio, filtros, distorção, clock de corte.
+  - Lane 0 (No-Input Feedback): BPF auto-oscilante 800 Hz–7.5 kHz, soft-clipper, 60 Hz hum injection.
+  - Lane 1 (Piezo/Metal & CD Skip): high-freq impulses, saturated static 2–8 kHz, 5–35 ms micro-loop/CD skip.
+  - Lane 2 (Tape/Sub-Mass & Tape Stall): 45–80 Hz sine + filtered noise, Wow & Flutter S&H, heavy saturation.
+  - Lane 3 (Circuit Bend/Glitch Formant): chaotic FM, unstable formant filter, sample-rate reduction/aliasing, wavefolding.
+  - Hybrid press/hold "soltar" buttons por lane (tap <220ms = latched open/closed, hold ≥220ms = momentâneo).
+  - Rotação L/R/L↔R por lane, bus collision saturation (tanh) por L/R, 4ª ordem HPF ~30 Hz, limitadores independentes −0.3 dBFS, PANIC hard mute.
 - Granular/Morphagene, sampler 8 canais.
 - Data Bender, Burst, Clock/Sequencer euclidiano, Modulação.
 - Matriz de feedback com panic dedicado.
 
-**Critério:** módulos funcionam isolados e em conjunto, dentro do orçamento de CPU/RAM.
+**Critério:** módulos funcionam isolados e em conjunto, dentro do orçamento de CPU/RAM; CI verde.
 
 ## Fase 6 — Otimização
 

@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Environment
+import android.view.MotionEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,50 +14,38 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.coerceIn
+
+/**
+ * Estado de uma única lane (canal) de Cut-Up.
+ * Cada lane é 100% independente: PRNG, filtros, distorção, clock de corte próprio.
+ */
+data class LaneState(
+    /** O usuário está "segurando" (toque longo) ou "travado aberto" (toque rápido) */
+    val active: Boolean = false,
+    /** Roteamento: 0 = L, 1 = R, 2 = L↔R (inversão brusca a cada corte) */
+    val panRoute: Int = 0,
+    /** Destruição não-linear: drive + ressonância/caos (0..1) */
+    val destruction: Float = 0.3f,
+    /** Taxa de corte: velocidade/densidade dos cortes estocásticos (0..1) */
+    val cutRate: Float = 0.5f,
+    /** Proporção de silêncio vs rajada (0..1). 0 = sempre som, 1 = quase só silêncio */
+    val silenceRatio: Float = 0.3f,
+    /** Ganho da lane (0..1) */
+    val level: Float = 0.6f,
+)
 
 data class EngineUiState(
     val running: Boolean = false,
     val muted: Boolean = true,
 
-    // Noise Plethora
-    val noiseLevel: Float = 0.30f,
-    val noiseColor: Int = NativeEngine.NOISE_WHITE,
-    val noiseDensity: Float = 1f,
-    val panNoise: Float = 0f,
-
-    // Extreme Bass
-    val bassHz: Float = 55f,
-    val bassLevel: Float = 0.40f,
-    val bassFm: Float = 0f,
-    val bassHarmonics: Float = 0.2f,
-    val panBass: Float = 0f,
-
-    // Distortion
-    val distType: Int = NativeEngine.DIST_CLEAN,
-    val distDrive: Float = 0.35f,
-    val distMix: Float = 0f,
-
-    // Filter / formants
-    val filterMode: Int = NativeEngine.FILTER_LP,
-    val cutoffHz: Float = 6000f,
-    val resonance: Float = 0.707f,
-    val formantMorph: Float = 0f,
-
     // Master
     val masterDb: Float = -12f,
-    val ceilingDb: Float = -1f,
-
-    // Feedback
+    val ceilingDb: Float = -0.3f,
     val feedbackGain: Float = 0f,
 
-    // Hard Pan / Instability
-    val hardPanMode: Int = 0, // SignalChain::HardPanMode::kHardPanDualMono
-    val instability: Float = 0f,
-
-    // Cut-Up
-    val cutUpEnabled: Boolean = false,
-    val cutUpDensity: Float = 0.5f,
-    val cutUpProbability: Float = 0.5f,
+    // 4 Lanes independentes
+    val lanes: List<LaneState> = List(4) { LaneState() },
 
     // Meters
     val rmsL: Float = 0f,
@@ -87,11 +76,24 @@ data class EngineUiState(
     /** Duração da gravação em segundos. */
     val recordedSeconds: Float
         get() = if (sampleRate > 0) recordedFrames.toFloat() / sampleRate else 0f
+
+    /** Obtém o estado de uma lane específica. */
+    fun lane(index: Int): LaneState = lanes[index]
 }
 
 /**
- * Owns the native engine and audio focus. Every parameter is forwarded to the
- * lock-free native setters; the audio callback never waits on this class.
+ * Botão híbrido inteligente: detecta toque rápido vs toque longo (~220ms).
+ * Estados possíveis: FECHADO, TRAVADO (aberto por toque rápido), SEGURANDO (pressionado).
+ */
+enum class HybridButtonState {
+    CLOSED,      // FECHADO
+    LATCHED,     // TRAVADO - aberto por toque rápido
+    HOLDING,     // SEGURANDO - dedo pressionado (toque longo)
+}
+
+/**
+ * Controla o motor nativo, foco de áudio e estado da UI.
+ * Cada parâmetro é encaminhado via setters lock-free para o C++.
  */
 class AudioController(context: Context) : AutoCloseable {
 
@@ -102,6 +104,15 @@ class AudioController(context: Context) : AutoCloseable {
 
     private val _state = MutableStateFlow(EngineUiState())
     val state: StateFlow<EngineUiState> = _state.asStateFlow()
+
+    // Controle de estado dos botões híbridos por lane (para UI)
+    private val _buttonStates = MutableStateFlow(List(4) { HybridButtonState.CLOSED })
+    val buttonStates: StateFlow<List<HybridButtonState>> = _buttonStates.asStateFlow()
+
+    // Timestamps para detecção de toque longo
+    private val pressTimes = LongArray(4) { 0L }
+    private val isPointerDown = BooleanArray(4) { false }
+    private val hasTriggeredLatched = BooleanArray(4) { false }
 
     private var focusRequest: AudioFocusRequest? = null
     private var closed = false
@@ -163,8 +174,7 @@ class AudioController(context: Context) : AutoCloseable {
     }
 
     /**
-     * Paragem normal: o motor desce o fade de 150 ms e só depois fecha o
-     * stream. Nao se silencia antes, senao o corte seria imediato.
+     * Paragem normal: fade de 150 ms no motor nativo, depois fecha stream.
      */
     fun stop() {
         engine.stop()
@@ -186,18 +196,14 @@ class AudioController(context: Context) : AutoCloseable {
                 underruns = 0,
             )
         }
+        // Reseta botões híbridos
+        _buttonStates.value = List(4) { HybridButtonState.CLOSED }
     }
 
-    /**
-     * O áudio continua com o ecrã bloqueado: um serviço em primeiro plano
-     * mantém o processo vivo enquanto o motor está a tocar.
-     */
     private fun startKeepAlive() {
         try {
             AudioKeepAliveService.start(appContext)
         } catch (e: RuntimeException) {
-            // Restrição de arranque em segundo plano: o áudio continua, mas
-            // sem garantia de sobreviver ao bloqueio do ecrã.
             _state.update { it.copy(error = "Serviço em segundo plano indisponível: ${e.message}") }
         }
     }
@@ -206,8 +212,7 @@ class AudioController(context: Context) : AutoCloseable {
         AudioKeepAliveService.stop(appContext)
     }
 
-    /** Emergency path: hard silence, then close the stream. O gain do utilizador
-     *  nao e' alterado, para que o proximo PLAY volte ao nivel definido. */
+    /** Emergency: silêncio duro imediato, não altera ganhos do usuário. */
     fun panic() {
         engine.panic()
         stop()
@@ -216,94 +221,6 @@ class AudioController(context: Context) : AutoCloseable {
     fun setMuted(muted: Boolean) {
         engine.setMuted(muted)
         _state.update { it.copy(muted = muted) }
-    }
-
-    // --- Noise Plethora ---------------------------------------------------
-
-    fun setNoiseLevel(value: Float) {
-        engine.setParam(NativeEngine.PARAM_NOISE_LEVEL, value)
-        _state.update { it.copy(noiseLevel = value) }
-    }
-
-    fun setNoiseColor(color: Int) {
-        engine.setParam(NativeEngine.PARAM_NOISE_COLOR, color.toFloat())
-        _state.update { it.copy(noiseColor = color) }
-    }
-
-    fun setNoiseDensity(value: Float) {
-        engine.setParam(NativeEngine.PARAM_NOISE_DENSITY, value)
-        _state.update { it.copy(noiseDensity = value) }
-    }
-
-    fun setPanNoise(value: Float) {
-        engine.setParam(NativeEngine.PARAM_PAN_NOISE, value)
-        _state.update { it.copy(panNoise = value) }
-    }
-
-    // --- Extreme Bass -----------------------------------------------------
-
-    fun setBassHz(value: Float) {
-        engine.setParam(NativeEngine.PARAM_BASS_HZ, value)
-        _state.update { it.copy(bassHz = value) }
-    }
-
-    fun setBassLevel(value: Float) {
-        engine.setParam(NativeEngine.PARAM_BASS_LEVEL, value)
-        _state.update { it.copy(bassLevel = value) }
-    }
-
-    fun setBassFm(value: Float) {
-        engine.setParam(NativeEngine.PARAM_BASS_FM, value)
-        _state.update { it.copy(bassFm = value) }
-    }
-
-    fun setBassHarmonics(value: Float) {
-        engine.setParam(NativeEngine.PARAM_BASS_HARMONICS, value)
-        _state.update { it.copy(bassHarmonics = value) }
-    }
-
-    fun setPanBass(value: Float) {
-        engine.setParam(NativeEngine.PARAM_PAN_BASS, value)
-        _state.update { it.copy(panBass = value) }
-    }
-
-    // --- Distortion -------------------------------------------------------
-
-    fun setDistType(type: Int) {
-        engine.setParam(NativeEngine.PARAM_DIST_TYPE, type.toFloat())
-        _state.update { it.copy(distType = type) }
-    }
-
-    fun setDistDrive(value: Float) {
-        engine.setParam(NativeEngine.PARAM_DIST_DRIVE, value)
-        _state.update { it.copy(distDrive = value) }
-    }
-
-    fun setDistMix(value: Float) {
-        engine.setParam(NativeEngine.PARAM_DIST_MIX, value)
-        _state.update { it.copy(distMix = value) }
-    }
-
-    // --- Filter / formants ------------------------------------------------
-
-    fun setFilterMode(mode: Int) {
-        engine.setParam(NativeEngine.PARAM_FILTER_MODE, mode.toFloat())
-        _state.update { it.copy(filterMode = mode) }
-    }
-
-    fun setCutoffHz(hz: Float) {
-        engine.setParam(NativeEngine.PARAM_FILTER_CUTOFF, hz)
-        _state.update { it.copy(cutoffHz = hz) }
-    }
-
-    fun setResonance(value: Float) {
-        engine.setParam(NativeEngine.PARAM_FILTER_RESO, value)
-        _state.update { it.copy(resonance = value) }
-    }
-
-    fun setFormantMorph(value: Float) {
-        engine.setParam(NativeEngine.PARAM_FORMANT_MORPH, value)
-        _state.update { it.copy(formantMorph = value) }
     }
 
     // --- Master -----------------------------------------------------------
@@ -323,31 +240,128 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(feedbackGain = value) }
     }
 
-    fun setHardPanMode(mode: Int) {
-        engine.setParam(NativeEngine.PARAM_HARD_PAN_MODE, mode.toFloat())
-        _state.update { it.copy(hardPanMode = mode) }
+    // --- Lane Controls ----------------------------------------------------
+
+    /** Define todos os parâmetros de uma lane e atualiza o estado. */
+    fun setLane(laneIndex: Int, block: LaneState.() -> LaneState) {
+        val currentState = _state.value
+        val currentLane = currentState.lanes[laneIndex]
+        val newLane = currentLane.block()
+        val newLanes = currentState.lanes.toMutableList().also { it[laneIndex] = newLane }
+        _state.update { it.copy(lanes = newLanes) }
+        applyLane(laneIndex, newLane)
     }
 
-    fun setInstability(value: Float) {
-        engine.setParam(NativeEngine.PARAM_INSTABILITY, value)
-        _state.update { it.copy(instability = value) }
+    private fun applyLane(index: Int, lane: LaneState) {
+        when (index) {
+            0 -> {
+                engine.setParam(NativeEngine.PARAM_LANE0_ACTIVE, if (lane.active) 1f else 0f)
+                engine.setParam(NativeEngine.PARAM_LANE0_PAN_ROUTE, lane.panRoute.toFloat())
+                engine.setParam(NativeEngine.PARAM_LANE0_DESTRUCTION, lane.destruction)
+                engine.setParam(NativeEngine.PARAM_LANE0_CUT_RATE, lane.cutRate)
+                engine.setParam(NativeEngine.PARAM_LANE0_SILENCE_RATIO, lane.silenceRatio)
+                engine.setParam(NativeEngine.PARAM_LANE0_LEVEL, lane.level)
+            }
+            1 -> {
+                engine.setParam(NativeEngine.PARAM_LANE1_ACTIVE, if (lane.active) 1f else 0f)
+                engine.setParam(NativeEngine.PARAM_LANE1_PAN_ROUTE, lane.panRoute.toFloat())
+                engine.setParam(NativeEngine.PARAM_LANE1_DESTRUCTION, lane.destruction)
+                engine.setParam(NativeEngine.PARAM_LANE1_CUT_RATE, lane.cutRate)
+                engine.setParam(NativeEngine.PARAM_LANE1_SILENCE_RATIO, lane.silenceRatio)
+                engine.setParam(NativeEngine.PARAM_LANE1_LEVEL, lane.level)
+            }
+            2 -> {
+                engine.setParam(NativeEngine.PARAM_LANE2_ACTIVE, if (lane.active) 1f else 0f)
+                engine.setParam(NativeEngine.PARAM_LANE2_PAN_ROUTE, lane.panRoute.toFloat())
+                engine.setParam(NativeEngine.PARAM_LANE2_DESTRUCTION, lane.destruction)
+                engine.setParam(NativeEngine.PARAM_LANE2_CUT_RATE, lane.cutRate)
+                engine.setParam(NativeEngine.PARAM_LANE2_SILENCE_RATIO, lane.silenceRatio)
+                engine.setParam(NativeEngine.PARAM_LANE2_LEVEL, lane.level)
+            }
+            3 -> {
+                engine.setParam(NativeEngine.PARAM_LANE3_ACTIVE, if (lane.active) 1f else 0f)
+                engine.setParam(NativeEngine.PARAM_LANE3_PAN_ROUTE, lane.panRoute.toFloat())
+                engine.setParam(NativeEngine.PARAM_LANE3_DESTRUCTION, lane.destruction)
+                engine.setParam(NativeEngine.PARAM_LANE3_CUT_RATE, lane.cutRate)
+                engine.setParam(NativeEngine.PARAM_LANE3_SILENCE_RATIO, lane.silenceRatio)
+                engine.setParam(NativeEngine.PARAM_LANE3_LEVEL, lane.level)
+            }
+        }
     }
 
-    // --- Cut-Up -----------------------------------------------------------
-
-    fun setCutUpEnabled(enabled: Boolean) {
-        engine.setParam(NativeEngine.PARAM_CUT_UP_ENABLED, if (enabled) 1f else 0f)
-        _state.update { it.copy(cutUpEnabled = enabled) }
+    // Convenience setters for UI
+    fun setLaneActive(index: Int, active: Boolean) {
+        setLane(index) { copy(active = active) }
     }
 
-    fun setCutUpDensity(value: Float) {
-        engine.setParam(NativeEngine.PARAM_CUT_UP_DENSITY, value)
-        _state.update { it.copy(cutUpDensity = value) }
+    fun setLanePanRoute(index: Int, route: Int) {
+        setLane(index) { copy(panRoute = route.coerceIn(0, 2)) }
     }
 
-    fun setCutUpProbability(value: Float) {
-        engine.setParam(NativeEngine.PARAM_CUT_UP_PROBABILITY, value)
-        _state.update { it.copy(cutUpProbability = value) }
+    fun setLaneDestruction(index: Int, value: Float) {
+        setLane(index) { copy(destruction = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setLaneCutRate(index: Int, value: Float) {
+        setLane(index) { copy(cutRate = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setLaneSilenceRatio(index: Int, value: Float) {
+        setLane(index) { copy(silenceRatio = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setLaneLevel(index: Int, value: Float) {
+        setLane(index) { copy(level = value.coerceIn(0f, 1f)) }
+    }
+
+    // --- Hybrid Button Logic ----------------------------------------------
+    // Chamado pelo Compose via pointerInput para detectar toque rápido vs longo
+
+    /**
+     * Processa evento de toque no botão híbrido de uma lane.
+     * Deve ser chamado no `pointerInput` do Composable do botão.
+     */
+    fun onLaneTouchEvent(laneIndex: Int, action: Int, eventTime: Long) {
+        val state = _state.value
+        val lane = state.lanes[laneIndex]
+        val buttonState = _buttonStates.value[laneIndex]
+
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                pressTimes[laneIndex] = eventTime
+                isPointerDown[laneIndex] = true
+                hasTriggeredLatched[laneIndex] = false
+
+                if (buttonState == HybridButtonState.CLOSED) {
+                    // Abre imediatamente ao tocar
+                    setLaneActive(laneIndex, true)
+                    _buttonStates.value = _buttonStates.value.toMutableList().also { it[laneIndex] = HybridButtonState.HOLDING }
+                } else if (buttonState == HybridButtonState.LATCHED) {
+                    // Já estava travado aberto -> fecha (toque rápido)
+                    setLaneActive(laneIndex, false)
+                    _buttonStates.value = _buttonStates.value.toMutableList().also { it[laneIndex] = HybridButtonState.CLOSED }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isPointerDown[laneIndex]) {
+                    val pressDuration = eventTime - pressTimes[laneIndex]
+                    val wasHolding = _buttonStates.value[laneIndex] == HybridButtonState.HOLDING
+
+                    isPointerDown[laneIndex] = false
+
+                    if (wasHolding) {
+                        if (pressDuration < 220L) {
+                            // Toque rápido (< 220ms): trava aberto
+                            _buttonStates.value = _buttonStates.value.toMutableList().also { it[laneIndex] = HybridButtonState.LATCHED }
+                        } else {
+                            // Toque longo (>= 220ms): solta o dedo -> fecha
+                            setLaneActive(laneIndex, false)
+                            _buttonStates.value = _buttonStates.value.toMutableList().also { it[laneIndex] = HybridButtonState.CLOSED }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // --- Gravação ---------------------------------------------------------
@@ -356,10 +370,6 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(bitDepth = bitDepth) }
     }
 
-    /**
-     * Grava a saída master para um WAV em `Android/data/.../files/Music`.
-     * Sem permissões e sem MediaStore: o ficheiro fica acessível por USB.
-     */
     fun toggleRecording() {
         val current = _state.value
         if (current.recording) {
@@ -436,7 +446,6 @@ class AudioController(context: Context) : AutoCloseable {
         }
     }
 
-    /** Recolhe o estado do motor para o dialogo INFO (inclui o registo de abertura). */
     fun refreshEngineInfo() {
         if (closed) return
         _state.update {
@@ -452,36 +461,13 @@ class AudioController(context: Context) : AutoCloseable {
     }
 
     private fun applyAll(state: EngineUiState) {
-        engine.setParam(NativeEngine.PARAM_NOISE_LEVEL, state.noiseLevel)
-        engine.setParam(NativeEngine.PARAM_NOISE_COLOR, state.noiseColor.toFloat())
-        engine.setParam(NativeEngine.PARAM_NOISE_DENSITY, state.noiseDensity)
-        engine.setParam(NativeEngine.PARAM_PAN_NOISE, state.panNoise)
-
-        engine.setParam(NativeEngine.PARAM_BASS_HZ, state.bassHz)
-        engine.setParam(NativeEngine.PARAM_BASS_LEVEL, state.bassLevel)
-        engine.setParam(NativeEngine.PARAM_BASS_FM, state.bassFm)
-        engine.setParam(NativeEngine.PARAM_BASS_HARMONICS, state.bassHarmonics)
-        engine.setParam(NativeEngine.PARAM_PAN_BASS, state.panBass)
-
-        engine.setParam(NativeEngine.PARAM_DIST_TYPE, state.distType.toFloat())
-        engine.setParam(NativeEngine.PARAM_DIST_DRIVE, state.distDrive)
-        engine.setParam(NativeEngine.PARAM_DIST_MIX, state.distMix)
-
-        engine.setParam(NativeEngine.PARAM_FILTER_MODE, state.filterMode.toFloat())
-        engine.setParam(NativeEngine.PARAM_FILTER_CUTOFF, state.cutoffHz)
-        engine.setParam(NativeEngine.PARAM_FILTER_RESO, state.resonance)
-        engine.setParam(NativeEngine.PARAM_FORMANT_MORPH, state.formantMorph)
-
         engine.setParam(NativeEngine.PARAM_MASTER_DB, state.masterDb)
         engine.setParam(NativeEngine.PARAM_CEILING_DB, state.ceilingDb)
-
         engine.setParam(NativeEngine.PARAM_FEEDBACK_GAIN, state.feedbackGain)
-        engine.setParam(NativeEngine.PARAM_HARD_PAN_MODE, state.hardPanMode.toFloat())
-        engine.setParam(NativeEngine.PARAM_INSTABILITY, state.instability)
 
-        engine.setParam(NativeEngine.PARAM_CUT_UP_ENABLED, if (state.cutUpEnabled) 1f else 0f)
-        engine.setParam(NativeEngine.PARAM_CUT_UP_DENSITY, state.cutUpDensity)
-        engine.setParam(NativeEngine.PARAM_CUT_UP_PROBABILITY, state.cutUpProbability)
+        for (i in 0..3) {
+            applyLane(i, state.lanes[i])
+        }
     }
 
     /** Aplica um preset artístico ao motor e ao estado da UI. */

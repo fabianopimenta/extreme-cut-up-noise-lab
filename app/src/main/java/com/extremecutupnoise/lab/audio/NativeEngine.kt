@@ -135,35 +135,43 @@ class NativeEngine : AutoCloseable {
     private external fun nativeRecordingError(handle: Long): String?
 
     companion object {
-        const val PARAM_NOISE_LEVEL = 0
-        const val PARAM_NOISE_COLOR = 1
-        const val PARAM_NOISE_DENSITY = 2
+        // --- Parâmetros master (IDs 0-2, canônicos em Params.h) ---
+        const val PARAM_MASTER_DB = 0
+        const val PARAM_CEILING_DB = 1
+        const val PARAM_FEEDBACK_GAIN = 2
 
-        const val PARAM_BASS_HZ = 3
-        const val PARAM_BASS_LEVEL = 4
-        const val PARAM_BASS_FM = 5
-        const val PARAM_BASS_HARMONICS = 6
+        // --- Parâmetros de lane (IDs 3-26, 6 por lane × 4 lanes) ---
+        // Lane 0 (No-Input Feedback)
+        const val PARAM_LANE0_ACTIVE = 3
+        const val PARAM_LANE0_PAN_ROUTE = 4
+        const val PARAM_LANE0_DESTRUCTION = 5
+        const val PARAM_LANE0_CUT_RATE = 6
+        const val PARAM_LANE0_SILENCE_RATIO = 7
+        const val PARAM_LANE0_LEVEL = 8
 
-        const val PARAM_DIST_TYPE = 7
-        const val PARAM_DIST_DRIVE = 8
-        const val PARAM_DIST_MIX = 9
+        // Lane 1 (Piezo / Sucata Metálica)
+        const val PARAM_LANE1_ACTIVE = 9
+        const val PARAM_LANE1_PAN_ROUTE = 10
+        const val PARAM_LANE1_DESTRUCTION = 11
+        const val PARAM_LANE1_CUT_RATE = 12
+        const val PARAM_LANE1_SILENCE_RATIO = 13
+        const val PARAM_LANE1_LEVEL = 14
 
-        const val PARAM_FILTER_MODE = 10
-        const val PARAM_FILTER_CUTOFF = 11
-        const val PARAM_FILTER_RESO = 12
-        const val PARAM_FORMANT_MORPH = 13
+        // Lane 2 (Fita Cassete / Sub-Massa)
+        const val PARAM_LANE2_ACTIVE = 15
+        const val PARAM_LANE2_PAN_ROUTE = 16
+        const val PARAM_LANE2_DESTRUCTION = 17
+        const val PARAM_LANE2_CUT_RATE = 18
+        const val PARAM_LANE2_SILENCE_RATIO = 19
+        const val PARAM_LANE2_LEVEL = 20
 
-        const val PARAM_PAN_NOISE = 14
-        const val PARAM_PAN_BASS = 15
-
-        const val PARAM_MASTER_DB = 16
-        const val PARAM_CEILING_DB = 17
-        const val PARAM_FEEDBACK_GAIN = 18
-        const val PARAM_CUT_UP_ENABLED = 19
-        const val PARAM_CUT_UP_DENSITY = 20
-        const val PARAM_CUT_UP_PROBABILITY = 21
-        const val PARAM_HARD_PAN_MODE = 22
-        const val PARAM_INSTABILITY = 23
+        // Lane 3 (Circuit Bend / Glitch)
+        const val PARAM_LANE3_ACTIVE = 21
+        const val PARAM_LANE3_PAN_ROUTE = 22
+        const val PARAM_LANE3_DESTRUCTION = 23
+        const val PARAM_LANE3_CUT_RATE = 24
+        const val PARAM_LANE3_SILENCE_RATIO = 25
+        const val PARAM_LANE3_LEVEL = 26
 
         const val NOISE_WHITE = 0
         const val NOISE_PINK = 1

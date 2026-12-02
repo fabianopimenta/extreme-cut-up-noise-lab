@@ -201,53 +201,77 @@ void AudioEngine::closeStreamLocked() {
 
 void AudioEngine::setParam(int id, float value) {
     switch (id) {
-        case kParamNoiseLevel:
-            chain_.setNoiseLevel(value);
+        case kParamLane0Active:
+            chain_.setLaneActive(0, value > 0.5f);
             break;
-        case kParamNoiseColor:
-            chain_.setNoiseColor(static_cast<int>(value));
+        case kParamLane0PanRoute:
+            chain_.setLanePanRoute(0, static_cast<int>(value) & 3);
             break;
-        case kParamNoiseDensity:
-            chain_.setNoiseDensity(value);
+        case kParamLane0Destruction:
+            chain_.setLaneDestruction(0, value);
             break;
-        case kParamBassHz:
-            chain_.setBassHz(value);
+        case kParamLane0CutRate:
+            chain_.setLaneCutRate(0, value);
             break;
-        case kParamBassLevel:
-            chain_.setBassLevel(value);
+        case kParamLane0SilenceRatio:
+            chain_.setLaneSilenceRatio(0, value);
             break;
-        case kParamBassFm:
-            chain_.setBassFm(value);
+        case kParamLane0Level:
+            chain_.setLaneLevel(0, value);
             break;
-        case kParamBassHarmonics:
-            chain_.setBassHarmonics(value);
+        case kParamLane1Active:
+            chain_.setLaneActive(1, value > 0.5f);
             break;
-        case kParamDistortionType:
-            chain_.setDistortionType(static_cast<int>(value));
+        case kParamLane1PanRoute:
+            chain_.setLanePanRoute(1, static_cast<int>(value) & 3);
             break;
-        case kParamDistortionDrive:
-            chain_.setDistortionDrive(value);
+        case kParamLane1Destruction:
+            chain_.setLaneDestruction(1, value);
             break;
-        case kParamDistortionMix:
-            chain_.setDistortionMix(value);
+        case kParamLane1CutRate:
+            chain_.setLaneCutRate(1, value);
             break;
-        case kParamFilterMode:
-            chain_.setFilterMode(static_cast<int>(value));
+        case kParamLane1SilenceRatio:
+            chain_.setLaneSilenceRatio(1, value);
             break;
-        case kParamFilterCutoff:
-            chain_.setFilterCutoff(value);
+        case kParamLane1Level:
+            chain_.setLaneLevel(1, value);
             break;
-        case kParamFilterResonance:
-            chain_.setFilterResonance(value);
+        case kParamLane2Active:
+            chain_.setLaneActive(2, value > 0.5f);
             break;
-        case kParamFormantMorph:
-            chain_.setFormantMorph(value);
+        case kParamLane2PanRoute:
+            chain_.setLanePanRoute(2, static_cast<int>(value) & 3);
             break;
-        case kParamPanNoise:
-            chain_.setPanNoise(value);
+        case kParamLane2Destruction:
+            chain_.setLaneDestruction(2, value);
             break;
-        case kParamPanBass:
-            chain_.setPanBass(value);
+        case kParamLane2CutRate:
+            chain_.setLaneCutRate(2, value);
+            break;
+        case kParamLane2SilenceRatio:
+            chain_.setLaneSilenceRatio(2, value);
+            break;
+        case kParamLane2Level:
+            chain_.setLaneLevel(2, value);
+            break;
+        case kParamLane3Active:
+            chain_.setLaneActive(3, value > 0.5f);
+            break;
+        case kParamLane3PanRoute:
+            chain_.setLanePanRoute(3, static_cast<int>(value) & 3);
+            break;
+        case kParamLane3Destruction:
+            chain_.setLaneDestruction(3, value);
+            break;
+        case kParamLane3CutRate:
+            chain_.setLaneCutRate(3, value);
+            break;
+        case kParamLane3SilenceRatio:
+            chain_.setLaneSilenceRatio(3, value);
+            break;
+        case kParamLane3Level:
+            chain_.setLaneLevel(3, value);
             break;
         case kParamMasterDb:
             chain_.setMasterGainDb(value);
@@ -266,6 +290,15 @@ void AudioEngine::setParam(int id, float value) {
             break;
         case kParamInstability:
             chain_.setInstability(value);
+            break;
+        case kParamCutUpEnabled:
+            chain_.setCutUpEnabled(value > 0.5f);
+            break;
+        case kParamCutUpDensity:
+            chain_.setCutUpDensity(value);
+            break;
+        case kParamCutUpProbability:
+            chain_.setCutUpProbability(value);
             break;
         default:
             break;

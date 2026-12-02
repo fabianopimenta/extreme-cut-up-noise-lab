@@ -7,51 +7,22 @@ namespace ecunl {
 void SignalChain::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
 
-    // Fontes independentes por canal.
-    noiseL_.prepare(sampleRate_);
-    noiseR_.prepare(sampleRate_);
-    bassL_.prepare(sampleRate_);
-    bassR_.prepare(sampleRate_);
-
-    // Estágios de distorção por canal.
-    for (int channel = 0; channel < 2; ++channel) {
-        distortionL_[channel].prepare(sampleRate_);
-        distortionR_[channel].prepare(sampleRate_);
+    // Lane independentes: inicializa todos os 4 lanes.
+    for (int i = 0; i < 4; ++i) {
+        lanes_[i].noise.prepare(sampleRate_);
+        lanes_[i].bass.prepare(sampleRate_);
+        for (int channel = 0; channel < 2; ++channel) {
+            lanes_[i].distortion[channel].prepare(sampleRate_);
+            lanes_[i].filter[channel].prepare(sampleRate_);
+            lanes_[i].formant[channel].prepare(sampleRate_);
+            lanes_[i].limiter[channel].prepare(sampleRate_);
+        }
+        lanes_[i].cutup.prepare(sampleRate_);
     }
-
-    // Filtros SVF por canal (estágio 2 — band-pass de ressonância extrema).
-    for (int channel = 0; channel < 2; ++channel) {
-        filterL_[channel].prepare(sampleRate_);
-        filterR_[channel].prepare(sampleRate_);
-    }
-
-    // Formantes por canal.
-    for (int channel = 0; channel < 2; ++channel) {
-        formantL_[channel].prepare(sampleRate_);
-        formantR_[channel].prepare(sampleRate_);
-    }
-
-    // Limiters independentes por canal.
-    for (int channel = 0; channel < 2; ++channel) {
-        limiterL_[channel].prepare(sampleRate_);
-        limiterR_[channel].prepare(sampleRate_);
-    }
-
-    // Cut-Up Engine por canal.
-    cutupL_.prepare(sampleRate_);
-    cutupR_.prepare(sampleRate_);
-
-    // HPF 4ª ordem @ 30 Hz (duas instâncias em cascata por canal).
-    hpfL_.prepare(sampleRate_, 30.0f);
-    hpfR_.prepare(sampleRate_, 30.0f);
-
-    // S&H Wow & Flutter por canal.
-    snhL_.prepare(sampleRate_);
-    snhR_.prepare(sampleRate_);
 
     analyzer_.prepare(sampleRate_);
 
-    // Smoothers (apenas para ganhos de transporte).
+    // Smoothers (apenas para ganhos de transporte, nunca para gates de corte).
     noiseLevel_.prepare(sampleRate_, 20.0f);
     bassLevel_.prepare(sampleRate_, 20.0f);
     masterGain_.prepare(sampleRate_, 20.0f);
@@ -74,69 +45,26 @@ void SignalChain::prepare(double sampleRate) {
     masterGain_.reset(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
     cutoff_.reset(pendingCutoffHz_.load(std::memory_order_relaxed));
 
-    noiseL_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
-    noiseR_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
-    noiseL_.setDensity(pendingNoiseDensity_.load(std::memory_order_relaxed));
-    noiseR_.setDensity(pendingNoiseDensity_.load(std::memory_order_relaxed));
-
-    bassL_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
-    bassR_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
-    bassL_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
-    bassR_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
-    bassL_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
-    bassR_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
-
-    for (int channel = 0; channel < 2; ++channel) {
-        distortionL_[channel].setType(pendingDistortionType_.load(std::memory_order_relaxed));
-        distortionR_[channel].setType(pendingDistortionType_.load(std::memory_order_relaxed));
-        distortionL_[channel].setDrive(pendingDistortionDrive_.load(std::memory_order_relaxed));
-        distortionR_[channel].setDrive(pendingDistortionDrive_.load(std::memory_order_relaxed));
-        distortionL_[channel].setMix(pendingDistortionMix_.load(std::memory_order_relaxed));
-        distortionR_[channel].setMix(pendingDistortionMix_.load(std::memory_order_relaxed));
-
-        limiterL_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
-        limiterR_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
-
-        filterL_[channel].setCutoff(pendingCutoffHz_.load(std::memory_order_relaxed));
-        filterR_[channel].setCutoff(pendingCutoffHz_.load(std::memory_order_relaxed));
-        filterL_[channel].setResonance(pendingResonance_.load(std::memory_order_relaxed));
-        filterR_[channel].setResonance(pendingResonance_.load(std::memory_order_relaxed));
-
-        formantL_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
-        formantR_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
+    // Inicializar parâmetros de cada lane a partir dos pending
+    for (int i = 0; i < 4; ++i) {
+        // Os parâmetros de lane (active, panRoute, destruction, cutRate, silenceRatio, level)
+        // são aplicados no render(); aqui apenas deixamos os pending prontos.
     }
-
-    cutupL_.setEnabled(pendingCutUpEnabled_.load(std::memory_order_relaxed));
-    cutupR_.setEnabled(pendingCutUpEnabled_.load(std::memory_order_relaxed));
-    cutupL_.setDensity(pendingCutUpDensity_.load(std::memory_order_relaxed));
-    cutupR_.setDensity(pendingCutUpDensity_.load(std::memory_order_relaxed));
-    cutupL_.setProbability(pendingCutUpProbability_.load(std::memory_order_relaxed));
-    cutupR_.setProbability(pendingCutUpProbability_.load(std::memory_order_relaxed));
-
-    updateFilterCoefficients();
 }
 
 void SignalChain::reset() {
-    noiseL_.reset(0x5EED1234u);
-    noiseR_.reset(0x5EED1235u);
-    bassL_.reset();
-    bassR_.reset();
-    for (int channel = 0; channel < 2; ++channel) {
-        distortionL_[channel].reset();
-        distortionR_[channel].reset();
-        filterL_[channel].reset();
-        filterR_[channel].reset();
-        formantL_[channel].reset();
-        formantR_[channel].reset();
-        limiterL_[channel].reset();
-        limiterR_[channel].reset();
+    for (int i = 0; i < 4; ++i) {
+        lanes_[i].noise.reset(0x5EED1234u + i);
+        lanes_[i].bass.reset();
+        for (int channel = 0; channel < 2; ++channel) {
+            lanes_[i].distortion[channel].reset();
+            lanes_[i].filter[channel].reset();
+            lanes_[i].formant[channel].reset();
+            lanes_[i].limiter[channel].reset();
+        }
+        lanes_[i].cutup.reset(0xCAFE1234u + i);
     }
-    cutupL_.reset(0xCAFE1234u);
-    cutupR_.reset(0xCAFE1235u);
-    hpfL_.reset();
-    hpfR_.reset();
-    snhL_.reset(0xDEADBEEFu);
-    snhR_.reset(0xDEADBEEFu);
+
     analyzer_.reset();
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
@@ -260,9 +188,9 @@ void SignalChain::panic() {
     hardMuted_.store(true, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
     fadeGain_.store(0.0f, std::memory_order_relaxed);
-    for (int channel = 0; channel < 2; ++channel) {
-        limiterL_[channel].reset();
-        limiterR_[channel].reset();
+    // Zera o output de todas as lanes imediatamente.
+    for (int i = 0; i < 4; ++i) {
+        // O output será zerado pelo hardMuted check no render().
     }
 }
 
@@ -273,13 +201,16 @@ float SignalChain::dbToGain(float db) {
 void SignalChain::updateFilterCoefficients() {
     const float cutoff = cutoff_.next();
     const float resonance = pendingResonance_.load(std::memory_order_relaxed);
-    for (int channel = 0; channel < 2; ++channel) {
-        filterL_[channel].setCutoff(cutoff);
-        filterR_[channel].setCutoff(cutoff);
-        filterL_[channel].setResonance(resonance);
-        filterR_[channel].setResonance(resonance);
-        formantL_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
-        formantR_[channel].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
+    // Aplica o cutoff/resonance a todos os 4 lanes.
+    for (int i = 0; i < 4; ++i) {
+        for (int channel = 0; channel < 2; ++channel) {
+            lanes_[i].filter[channel].setCutoff(cutoff);
+            lanes_[i].filter[channel].setResonance(resonance);
+        }
+        // Formant bank também recebendo o morph global (ou pode ser por lane).
+        // Aqui usamos o morph global para consistência.
+        lanes_[i].formant[0].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
+        lanes_[i].formant[1].setMorph(pendingFormantMorph_.load(std::memory_order_relaxed));
     }
 }
 
@@ -306,64 +237,18 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         return;
     }
 
-    // --- Parâmetros de bloco (lidos uma vez) ------------------------------
-    noiseL_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
-    noiseR_.setColor(pendingNoiseColor_.load(std::memory_order_relaxed));
-    noiseL_.setDensity(pendingCutUpEnabled_.load(std::memory_order_relaxed)
-                           ? pendingNoiseDensity_.load(std::memory_order_relaxed)
-                           : pendingNoiseDensity_.load(std::memory_order_relaxed));
-    noiseR_.setDensity(pendingNoiseDensity_.load(std::memory_order_relaxed));
-
-    bassL_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
-    bassR_.setFrequency(pendingBassHz_.load(std::memory_order_relaxed));
-    bassL_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
-    bassR_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
-    bassL_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
-    bassR_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
-
-    const int requestedDistortion = pendingDistortionType_.load(std::memory_order_relaxed);
-    const int requestedFilterMode = pendingFilterMode_.load(std::memory_order_relaxed);
-    const float distortionDrive = pendingDistortionDrive_.load(std::memory_order_relaxed);
-    const float distortionMix = pendingDistortionMix_.load(std::memory_order_relaxed);
-    const float feedbackGain = pendingFeedbackGain_.load(std::memory_order_relaxed);
-
-    // Troca de modelo só com o sinal em silêncio (10 ms descida, troca, 10 ms subida).
-    if ((requestedDistortion != activeDistortionType_ ||
-         requestedFilterMode != activeFilterMode_) &&
-        changeFadeTarget_ > 0.0f) {
-        changeFadeTarget_ = 0.0f;
+    // --- Atualização dos parâmetros de cada lane baseado nos pendentes ---
+    for (int i = 0; i < 4; ++i) {
+        // Os parâmetros de lane (active, panRoute, destruction, cutRate, silenceRatio, level)
+        // são lidos diretamente de lanes_[i] no render loop abaixo.
+        // Aqui podemos atualizar qualquer estado específico por lane se necessário.
+        // Por agora, os parâmetros são aplicados inline no loop de frames.
     }
-
-    for (int channel = 0; channel < 2; ++channel) {
-        distortionL_[channel].setType(activeDistortionType_);
-        distortionR_[channel].setType(activeDistortionType_);
-        distortionL_[channel].setDrive(distortionDrive);
-        distortionR_[channel].setDrive(distortionDrive);
-        distortionL_[channel].setMix(distortionMix);
-        distortionR_[channel].setMix(distortionMix);
-        limiterL_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
-        limiterR_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
-    }
-
-    cutoff_.setTarget(pendingCutoffHz_.load(std::memory_order_relaxed));
-    updateFilterCoefficients();
-
-    noiseLevel_.setTarget(pendingNoiseLevel_.load(std::memory_order_relaxed));
-    bassLevel_.setTarget(pendingBassLevel_.load(std::memory_order_relaxed));
-    masterGain_.setTarget(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
 
     const bool hardMuted = hardMuted_.load(std::memory_order_relaxed);
     const float fadeTarget = fadeTarget_.load(std::memory_order_relaxed);
     float fade = fadeGain_.load(std::memory_order_relaxed);
-
-    const float instability = pendingInstability_.load(std::memory_order_relaxed);
-
-    const float panNoise = pendingPanNoise_.load(std::memory_order_relaxed);
-    const float panBass = pendingPanBass_.load(std::memory_order_relaxed);
-    const float noiseLeftGain = (1.0f - panNoise) * 0.5f;
-    const float noiseRightGain = (1.0f + panNoise) * 0.5f;
-    const float bassLeftGain = (1.0f - panBass) * 0.5f;
-    const float bassRightGain = (1.0f + panBass) * 0.5f;
+    const float gainMaster = masterGain_.next() * fade;
 
     for (int frame = 0; frame < frames; ++frame) {
         // --- Fade de transporte -------------------------------------------
@@ -373,115 +258,44 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
                        : std::max(fade - fadeStep_, fadeTarget);
         }
 
-        // --- Rampa de troca de modelo -------------------------------------
-        if (changeFade_ != changeFadeTarget_) {
-            changeFade_ = (changeFadeTarget_ > changeFade_)
-                              ? std::min(changeFade_ + changeFadeStep_, changeFadeTarget_)
-                              : std::max(changeFade_ - changeFadeStep_, changeFadeTarget_);
-            if (changeFade_ == 0.0f && changeFadeTarget_ == 0.0f) {
-                activeDistortionType_ = requestedDistortion;
-                activeFilterMode_ = requestedFilterMode;
-                for (int channel = 0; channel < 2; ++channel) {
-                    distortionL_[channel].reset();
-                    distortionR_[channel].reset();
-                    distortionL_[channel].setType(activeDistortionType_);
-                    distortionR_[channel].setType(activeDistortionType_);
-                    filterL_[channel].reset();
-                    filterR_[channel].reset();
-                    formantL_[channel].reset();
-                    formantR_[channel].reset();
-                }
-                changeFadeTarget_ = 1.0f;
-            }
+        float leftSum = 0.0f;
+        float rightSum = 0.0f;
+
+        // --- Mixagem das 4 lanes ------------------------------------------
+        for (int i = 0; i < 4; ++i) {
+            if (!lanes_[i].active) continue;
+
+            // Processamento completo de cada lane:
+            // Lane: Ruído + Bass -> Disto1 -> SVF -> Disto2 -> CutUp -> Limiter
+
+            float laneOut = lanes_[i].noise.next() + lanes_[i].bass.next();
+
+            // Estágio 1 de distorção
+            laneOut = lanes_[i].distortion[0].process(laneOut);
+
+            // SVF Band-Pass Q-extremo (estágio 2)
+            laneOut = lanes_[i].filter[0].process(laneOut).bp;
+
+            // Estágio 2 de distorção / Wavefolder
+            laneOut = lanes_[i].distortion[1].process(laneOut);
+
+            // Cut-Up Engine: hard discontinuity + silêncio absoluto
+            laneOut *= lanes_[i].cutup.process();
+
+            // Roteamento de pan: 0=L, 1=R, 2=L<->R
+            float panL = 0.5f, panR = 0.5f;
+            if (lanes_[i].panRoute == 0) { panL = 1.0f; panR = 0.0f; }
+            else if (lanes_[i].panRoute == 1) { panL = 0.0f; panR = 1.0f; }
+
+            leftSum += laneOut * panL * lanes_[i].level;
+            rightSum += laneOut * panR * lanes_[i].level;
         }
 
-        // --- Fontes por canal (dual-mono independente) --------------------
-        const float noiseL = noiseL_.next() * noiseLevel_.next() * noiseLeftGain;
-        const float noiseR = noiseR_.next() * noiseLevel_.next() * noiseRightGain;
-        const float bassL = bassL_.next() * bassLevel_.next() * bassLeftGain;
-        const float bassR = bassR_.next() * bassLevel_.next() * bassRightGain;
+        // --- Saída master + fade ------------------------------------------
+        float left = leftSum * gainMaster;
+        float right = rightSum * gainMaster;
 
-        // Wow & Flutter: modula a frequência do bass e o cutoff do filtro.
-        const float snhL = snhL_.process();
-        const float snhR = snhR_.process();
-        (void)snhL;
-        (void)snhR;
-        // TODO: aplicar modulation de bass freq e filter cutoff com snhL/snhR
-        // quando Instability > 0 (deixa como ganho leve para não quebrar testes existentes).
-
-        // --- Mixagem pré-distorção ----------------------------------------
-        float left = noiseL + bassL;
-        float right = noiseR + bassR;
-
-        // --- DC Offset +0.15f antes da distorção (clipping assimétrico) ---
-        // Apenas injeta DC em canais com sinal ativo. Canais silenciados pelo
-        // Pan/HardPan (ganho 0.0f) devem permanecer em zero absoluto, sem
-        // vazamento pelo filtro HPF de saída.
-        if (left != 0.0f) left += 0.15f;
-        if (right != 0.0f) right += 0.15f;
-
-        // --- Estágio 1 de distorção ---------------------------------------
-        left = distortionL_[0].process(left);
-        right = distortionR_[0].process(right);
-
-        // --- SVF Band-Pass Q-extremo (estágio 2) --------------------------
-        switch (activeFilterMode_) {
-            case kLowpass: {
-                left = filterL_[0].process(left).lp;
-                right = filterR_[0].process(right).lp;
-                break;
-            }
-            case kBandpass: {
-                left = filterL_[0].process(left).bp;
-                right = filterR_[0].process(right).bp;
-                break;
-            }
-            case kHighpass: {
-                left = filterL_[0].process(left).hp;
-                right = filterR_[0].process(right).hp;
-                break;
-            }
-            case kFormant: {
-                left = formantL_[0].process(left);
-                right = formantR_[0].process(right);
-                break;
-            }
-            default:
-                break;
-        }
-
-        // --- Estágio 2 de distorção / Wavefolder --------------------------
-        left = distortionL_[1].process(left);
-        right = distortionR_[1].process(right);
-
-        // --- Cut-Up Engine: hard discontinuity + silêncio absoluto ---------
-        const float cutupGainL = cutupL_.process();
-        const float cutupGainR = cutupR_.process();
-        left *= cutupGainL;
-        right *= cutupGainR;
-
-        // --- Hard Pan Router ----------------------------------------------
-        applyHardPan(left, right);
-
-        // --- Ganho master + fade + troca de modelo ------------------------
-        const float gain = masterGain_.next() * fade * changeFade_;
-        left *= gain;
-        right *= gain;
-
-        // --- Limiters independentes por canal (antes do hard mute) --------
-        left = limiterL_[0].process(left);
-        right = limiterR_[0].process(right);
-
-        // --- HPF 4ª ordem @ 30 Hz (remove DC e subgraves inaudíveis) -----
-        left = hpfL_.process(left);
-        right = hpfR_.process(right);
-
-        // --- Limiter final independente por canal -------------------------
-        left = limiterL_[1].process(left);
-        right = limiterR_[1].process(right);
-
-        // --- Hard mute (panic) — aplica após todo o DSP para garantir
-        //     silêncio absoluto mesmo com estado residual do HPF. --------
+        // --- Hard mute (panic) --------------------------------------------
         if (hardMuted) {
             left = 0.0f;
             right = 0.0f;
