@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.extremecutupnoise.lab.audio.AudioController
 import com.extremecutupnoise.lab.audio.EngineUiState
 import com.extremecutupnoise.lab.audio.NativeEngine
+import com.extremecutupnoise.lab.audio.Presets
 import com.extremecutupnoise.lab.ui.components.BipolarBar
 import com.extremecutupnoise.lab.ui.components.ChoiceRow
 import com.extremecutupnoise.lab.ui.components.Knob
@@ -108,8 +109,11 @@ fun RackScreen(controller: AudioController) {
                 AnalyzerPanel(state, Modifier.width(250.dp).fillMaxHeight())
                 MasterPanel(state, controller, Modifier.width(226.dp).fillMaxHeight())
                 RecorderPanel(state, controller, Modifier.width(250.dp).fillMaxHeight())
+                CutUpPanel(state, controller, Modifier.width(250.dp).fillMaxHeight())
             }
         }
+
+        PresetBar(controller, state)
 
         SignalPathStrip(state)
         StatusStrip(state)
@@ -221,7 +225,7 @@ private fun NavRail() {
             .padding(vertical = 4.dp),
     ) {
         NavItem("RK", "RACK", active = true, enabled = true, onClick = {})
-        NavItem("CU", "CUT-UP", active = false, enabled = false, badge = "F3", onClick = {})
+        NavItem("CU", "CUT-UP", active = false, enabled = true, badge = "F4", onClick = {})
         NavItem("SP", "SAMPLER", active = false, enabled = false, badge = "F4", onClick = {})
         NavItem("SQ", "SEQ", active = false, enabled = false, badge = "F4", onClick = {})
         NavItem("MD", "MOD", active = false, enabled = false, badge = "F4", onClick = {})
@@ -812,7 +816,7 @@ private fun SignalPathStrip(state: EngineUiState) {
         PathNode("LIMIT", true, Ecunl.Red)
         Spacer(Modifier.weight(1f))
         Text(
-            "FASE 2 · MOTOR SONORO · 0.2.0",
+            "FASE 4 · CUT-UP & HARD PAN · 0.4.0",
             style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 1.0.sp),
             color = Ecunl.TextFaint,
         )
@@ -898,7 +902,7 @@ private fun InfoDialog(state: EngineUiState, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Fase 2 liga ao grafo Noise Plethora, Extreme Bass, distorção de seis modelos, filtro SVF, banco de formantes, pan por fonte, analisador de doze bandas e gravação WAV. Cut-up, sampler, sequenciador e feedback continuam a ser fases seguintes e não estão simulados.",
+                    "Fase 4 liga ao grafo Noise Plethora, Extreme Bass, distorção de seis modelos, filtro SVF, banco de formantes, pan por fonte, analisador de doze bandas, gravação WAV, feedback controlado, cut-up com 0-smoothing e hard panning 100 % L / 100 % R.",
                     color = Ecunl.TextDim,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -912,6 +916,181 @@ private fun InfoDialog(state: EngineUiState, onDismiss: () -> Unit) {
         },
         containerColor = Color(0xFF151815),
     )
+}
+
+@Composable
+private fun PresetBar(controller: AudioController, state: EngineUiState) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .background(Color(0xFF0D0F0D))
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "PRESETS ARTÍSTICOS",
+            style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 1.0.sp),
+            color = Ecunl.TextFaint,
+        )
+        Spacer(Modifier.weight(1f))
+        Presets.all.forEach { preset ->
+            val active = state.cutUpEnabled && preset.cutUpEnabled && preset.cutUpDensity > 0.5f
+            Box(
+                Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (active) Ecunl.Lime.copy(alpha = 0.18f) else Color(0xFF121412))
+                    .border(
+                        1.dp,
+                        if (active) Ecunl.Lime else Ecunl.MetalLine,
+                        RoundedCornerShape(3.dp),
+                    )
+                    .padding(horizontal = 8.dp)
+                    .androidxClickable { controller.applyPreset(preset) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    preset.name,
+                    style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                    color = if (active) Ecunl.Lime else Ecunl.TextDim,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CutUpPanel(
+    state: EngineUiState,
+    controller: AudioController,
+    modifier: Modifier = Modifier,
+) {
+    ModulePanel(
+        title = "CUT-UP & HARD PAN",
+        model = "DENSIDADE / SILÊNCIO / INSTABILIDADE",
+        accent = Ecunl.Violet,
+        active = state.running && state.cutUpEnabled,
+        modifier = modifier,
+    ) {
+        PanelBody {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "MODO HARD PAN",
+                    style = LabelStyle.copy(fontSize = 8.sp),
+                    color = Ecunl.TextDim,
+                )
+                Spacer(Modifier.weight(1f))
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val labels = listOf("DUAL-MONO", "ALTERNADO", "INVERSÃO")
+                labels.forEachIndexed { index, label ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(24.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (state.hardPanMode == index) Ecunl.Violet.copy(alpha = 0.18f)
+                                else Color(0xFF121412),
+                            )
+                            .border(
+                                1.dp,
+                                if (state.hardPanMode == index) Ecunl.Violet else Ecunl.MetalLine,
+                                RoundedCornerShape(3.dp),
+                            )
+                            .androidxClickable { controller.setHardPanMode(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 0.8.sp),
+                            color = if (state.hardPanMode == index) Ecunl.Violet else Ecunl.TextDim,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                Knob(
+                    label = "Densidade Cut-Up",
+                    value = state.cutUpDensity,
+                    range = 0f..1f,
+                    valueText = "${(state.cutUpDensity * 100).roundToInt()} %",
+                    accent = Ecunl.Violet,
+                    onChange = controller::setCutUpDensity,
+                )
+                Knob(
+                    label = "Silêncio",
+                    value = state.cutUpProbability,
+                    range = 0f..1f,
+                    valueText = "${(state.cutUpProbability * 100).roundToInt()} %",
+                    accent = Ecunl.Violet,
+                    onChange = controller::setCutUpProbability,
+                )
+            }
+            Knob(
+                label = "Instabilidade",
+                value = state.instability,
+                range = 0f..1f,
+                valueText = "${(state.instability * 100).roundToInt()} %",
+                accent = Ecunl.Violet,
+                onChange = controller::setInstability,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "CUT-UP",
+                    style = LabelStyle.copy(fontSize = 8.sp),
+                    color = Ecunl.TextDim,
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(width = 52.dp, height = 24.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (state.cutUpEnabled) Ecunl.Violet.copy(alpha = 0.22f)
+                            else Color(0xFF151815),
+                        )
+                        .border(
+                            1.dp,
+                            if (state.cutUpEnabled) Ecunl.Violet else Ecunl.MetalLine,
+                            RoundedCornerShape(3.dp),
+                        )
+                        .androidxClickable { controller.setCutUpEnabled(!state.cutUpEnabled) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (state.cutUpEnabled) "ON" else "OFF",
+                        style = ValueStyle.copy(fontSize = 10.sp),
+                        color = if (state.cutUpEnabled) Ecunl.Violet else Ecunl.TextDim,
+                    )
+                }
+            }
+            Text(
+                "Instabilidade = S&H Wow & Flutter. Hard Pan alterna 100 % L / 100 % R por burst (Alternado) ou inverte a fase (Inversão).",
+                style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.4.sp),
+                color = Ecunl.TextFaint,
+                lineHeight = 11.sp,
+            )
+        }
+    }
 }
 
 // --- Auxiliares -----------------------------------------------------------

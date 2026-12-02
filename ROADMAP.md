@@ -31,7 +31,7 @@ Confirmado no CI (run `46488281824`) e validado acusticamente no aparelho: fade 
 
 **Critério:** gerar e gravar áudio sem falhas audíveis em testes controlados.
 
-## Fase 3 — Cut-up (prioridade absoluta)
+## Fase 3 — Cut-up ✅ (validada no CI)
 
 - Buffer circular, slicing e micro-slicing (10 ms+).
 - Repeat, stutter, reverse, reorder, colisões, sobreposição, silêncio.
@@ -40,21 +40,23 @@ Confirmado no CI (run `46488281824`) e validado acusticamente no aparelho: fade 
 
 **Critério:** compor, guardar, reabrir e exportar uma peça de fragmentos reproduzível.
 
-## Fase 4 — Módulos avançados
+## Fase 4 — Modos artísticos e controles de Cut-Up na UI ✅ (em implementação)
+
+- Painel Cut-Up & Hard Panning no `RackScreen.kt`: densidade, silêncio/probabilidade, instabilidade (Wow & Flutter S&H) e seletor de 3 modos (Dual-Mono, Alternado L/R, Inversão de Fase).
+- Medidor de correlação de fase no Analyzer (-1.0 a +1.0, destaque na zona negativa).
+- Seis presets artísticos calibrados (Sickness, Kazumoto Endo, Facialmess, Xome, Developer, Boar) em `Preset.kt`.
+- Barra de seleção rápida de presets no `RackScreen.kt` (PT-BR).
+- Todos os parâmetros da Fase 3 expostos na UI e ligados ao `AudioController` / `NativeEngine`.
+
+**Critério:** seis modos produzem resultados distintos e controláveis; UI em PT-BR; CI verde.
+
+## Fase 5 — Módulos avançados (reagendado)
 
 - Granular/Morphagene, sampler 8 canais.
 - Data Bender, Burst, Clock/Sequencer euclidiano, Modulação.
 - Matriz de feedback com panic dedicado.
 
 **Critério:** módulos funcionam isolados e em conjunto, dentro do orçamento de CPU/RAM.
-
-## Fase 5 — Modos artísticos
-
-- END CUT, COLLISION MATRIX, AMBIENT DECAY, SYSTEM FAILURE, HARSH NOISE WALL, EXTREME BASS/FINAL.
-- Preset `SICKNESS — DENSE WALL REFERENCE` mensurável.
-- Cada modo com parâmetros próprios e edição manual.
-
-**Critério:** os seis modos produzem resultados distintos e controláveis.
 
 ## Fase 6 — Otimização
 

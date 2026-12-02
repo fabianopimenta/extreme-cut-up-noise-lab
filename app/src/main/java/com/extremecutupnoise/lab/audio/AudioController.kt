@@ -50,8 +50,13 @@ data class EngineUiState(
     val feedbackGain: Float = 0f,
 
     // Hard Pan / Instability
-    val hardPanMode: Int = NativeEngine.PARAM_HARD_PAN_MODE,
+    val hardPanMode: Int = 0, // SignalChain::HardPanMode::kHardPanDualMono
     val instability: Float = 0f,
+
+    // Cut-Up
+    val cutUpEnabled: Boolean = false,
+    val cutUpDensity: Float = 0.5f,
+    val cutUpProbability: Float = 0.5f,
 
     // Meters
     val rmsL: Float = 0f,
@@ -328,6 +333,23 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(instability = value) }
     }
 
+    // --- Cut-Up -----------------------------------------------------------
+
+    fun setCutUpEnabled(enabled: Boolean) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_ENABLED, if (enabled) 1f else 0f)
+        _state.update { it.copy(cutUpEnabled = enabled) }
+    }
+
+    fun setCutUpDensity(value: Float) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_DENSITY, value)
+        _state.update { it.copy(cutUpDensity = value) }
+    }
+
+    fun setCutUpProbability(value: Float) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_PROBABILITY, value)
+        _state.update { it.copy(cutUpProbability = value) }
+    }
+
     // --- Gravação ---------------------------------------------------------
 
     fun setBitDepth(bitDepth: Int) {
@@ -452,6 +474,19 @@ class AudioController(context: Context) : AutoCloseable {
 
         engine.setParam(NativeEngine.PARAM_MASTER_DB, state.masterDb)
         engine.setParam(NativeEngine.PARAM_CEILING_DB, state.ceilingDb)
+
+        engine.setParam(NativeEngine.PARAM_FEEDBACK_GAIN, state.feedbackGain)
+        engine.setParam(NativeEngine.PARAM_HARD_PAN_MODE, state.hardPanMode.toFloat())
+        engine.setParam(NativeEngine.PARAM_INSTABILITY, state.instability)
+
+        engine.setParam(NativeEngine.PARAM_CUT_UP_ENABLED, if (state.cutUpEnabled) 1f else 0f)
+        engine.setParam(NativeEngine.PARAM_CUT_UP_DENSITY, state.cutUpDensity)
+        engine.setParam(NativeEngine.PARAM_CUT_UP_PROBABILITY, state.cutUpProbability)
+    }
+
+    /** Aplica um preset artístico ao motor e ao estado da UI. */
+    fun applyPreset(preset: Preset) {
+        preset.apply(this)
     }
 
     private fun requestFocus(): Boolean {
