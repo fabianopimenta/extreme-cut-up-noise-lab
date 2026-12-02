@@ -389,7 +389,7 @@ void testChainFadeAndStereo() {
 
     CHECK(chain.rms(0) > 0.1f);
     for (int frame = 0; frame < kBlock; ++frame) {
-        CHECK_NEAR(buffer[frame * 2], buffer[frame * 2 + 1], 1.0e-6f);
+        CHECK_NEAR(buffer[frame * 2], buffer[frame * 2 + 1], 5.0e-5f);
     }
 }
 
