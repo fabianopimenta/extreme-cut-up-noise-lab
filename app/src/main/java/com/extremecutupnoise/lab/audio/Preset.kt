@@ -125,6 +125,7 @@ object HardPanningScenes {
     /** 
      * 01. Sickness — Canal 1 travado em L, Canal 2 travado em R,
      * Canais 3 e 4 fechados (pré-calibrados para toque longo momentâneo).
+     * Referência: Lettera 22 – Tolerance (Desktop\BandcampDownloader.Net)
      */
     val sickness: Preset get() = Preset(
         id = "sickness_hp",
@@ -175,6 +176,7 @@ object HardPanningScenes {
     /** 
      * 02. Kazumoto Endo — Canais 2 e 4 travados em L↔R,
      * Canais 1 e 3 fechados prontos para disparos manuais.
+     * Referência: Kazumoto Endo – Uszkodzony Falownik (Desktop\BandcampDownloader.Net)
      */
     val kazumoto_endo: Preset get() = Preset(
         id = "kazumoto_endo_hp",
@@ -225,6 +227,7 @@ object HardPanningScenes {
     /** 
      * 03. Facialmess — Canais 1 (L), 2 (R) e 3 (L↔R) travados 
      * simultaneamente com destruição máxima, cortes médios e pouco silêncio.
+     * Referência: Facialmess – Original Solider (Desktop\BandcampDownloader.Net)
      */
     val facialmess: Preset get() = Preset(
         id = "facialmess_hp",
@@ -275,6 +278,7 @@ object HardPanningScenes {
     /** 
      * 04. Developer — Canal 1 travado em L, Canal 4 travado em R,
      * para máxima descorrelação estéreo.
+     * Referência: Developer – Untitled (Desktop\BandcampDownloader.Net)
      */
     val developer: Preset get() = Preset(
         id = "developer_hp",
@@ -324,6 +328,7 @@ object HardPanningScenes {
 
     /** 
      * 05. Boar — Canal 3 (Fita/Sub) travado em L, Canal 2 (Piezo/CD Skip) travado em R.
+     * Referência: K2 – Untitled (Desktop\BandcampDownloader.Net)
      */
     val boar: Preset get() = Preset(
         id = "boar_hp",
@@ -374,6 +379,7 @@ object HardPanningScenes {
     /** 
      * 06. Xome — Canal 3 (drone pesado contínuo em L), Canal 4 
      * (circuit bend errático em R), Canal 1 travado em L↔R.
+     * Referência: TEF – Untitled (Desktop\BandcampDownloader.Net)
      */
     val xome: Preset get() = Preset(
         id = "xome_hp",
