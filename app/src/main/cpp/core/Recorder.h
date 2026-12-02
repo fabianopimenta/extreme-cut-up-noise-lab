@@ -48,7 +48,7 @@ private:
     void patchHeader(std::ofstream& file);
     void setError(const std::string& message);
 
-    static constexpr size_t kRingFloats = 1u << 23;  // ~87 s estéreo a 48 kHz (gravações longas)
+    static constexpr size_t kRingFloats = 1u << 25;  // ~5,8 min estéreo a 48 kHz (gravações até 5 min)
 
     std::vector<float> ring_;
     std::atomic<size_t> writeIndex_{0};

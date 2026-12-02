@@ -46,6 +46,9 @@ data class EngineUiState(
     val masterDb: Float = -12f,
     val ceilingDb: Float = -1f,
 
+    // Feedback
+    val feedbackGain: Float = 0f,
+
     // Meters
     val rmsL: Float = 0f,
     val rmsR: Float = 0f,
@@ -304,6 +307,11 @@ class AudioController(context: Context) : AutoCloseable {
     fun setCeilingDb(value: Float) {
         engine.setParam(NativeEngine.PARAM_CEILING_DB, value)
         _state.update { it.copy(ceilingDb = value) }
+    }
+
+    fun setFeedbackGain(value: Float) {
+        engine.setParam(NativeEngine.PARAM_FEEDBACK_GAIN, value)
+        _state.update { it.copy(feedbackGain = value) }
     }
 
     // --- Gravação ---------------------------------------------------------

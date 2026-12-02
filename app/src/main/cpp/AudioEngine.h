@@ -52,6 +52,16 @@ public:
     std::string lastError() const;
     // Registo das tentativas de abertura do stream (backend, taxa, erro).
     std::string openLog() const;
+    // Feedback loop (microfonia): ganho aplicado ao áudio que já passou pelo
+    // chain e foi gravado, criando uma iteração controlada.
+    static constexpr int kParamFeedbackGain = 100;
+    float feedbackGain() const { return feedbackGain_; }
+    void setFeedbackGain(float gain);
+
+    // Feedback loop (microfonia): ring buffer circular FIXO (~2 s estéreo @ 48k).
+    // feedbackWriteIdx_ avança a cada push; o onAudioReady lê do mesmo buffer.
+    static constexpr int kFeedbackFrames = 9600;  // ~2 s estéreo @ 48 kHz
+    void feedbackPush(const float* interleaved, int frames);
 
     // Gravação WAV (escrita fora do thread de áudio).
     bool startRecording(const std::string& path, int bitDepth);
@@ -75,6 +85,10 @@ private:
 
     SignalChain chain_;
     Recorder recorder_;
+    std::vector<float> feedbackRing_; // ring buffer circular (2s estéreo @ 48k)
+    int feedbackWriteIdx_ = 0;
+
+    float feedbackGain_ = 0.0f;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> desired_{false};

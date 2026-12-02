@@ -569,6 +569,14 @@ private fun MasterPanel(
                     accent = Ecunl.Amber,
                     onChange = controller::setCeilingDb,
                 )
+                Knob(
+                    label = "Feedback",
+                    value = state.feedbackGain,
+                    range = 0f..0.9f,
+                    valueText = String.format("%.2f", state.feedbackGain),
+                    accent = Ecunl.Cyan,
+                    onChange = controller::setFeedbackGain,
+                )
             }
             Row(
                 Modifier.fillMaxWidth(),

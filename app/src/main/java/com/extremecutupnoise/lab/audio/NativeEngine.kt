@@ -158,6 +158,7 @@ class NativeEngine : AutoCloseable {
 
         const val PARAM_MASTER_DB = 16
         const val PARAM_CEILING_DB = 17
+        const val PARAM_FEEDBACK_GAIN = 18
 
         const val NOISE_WHITE = 0
         const val NOISE_PINK = 1

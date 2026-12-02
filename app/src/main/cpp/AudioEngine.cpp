@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <oboe/Utilities.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -19,6 +20,24 @@ constexpr int32_t kChannelCount = 2;
 
 AudioEngine::~AudioEngine() {
     stop();
+}
+
+// Feedback loop: ring buffer circular FIXO (~2 s estéreo @ 48 kHz).
+// O callback push() a cada bloco; onAudioReady aplica o ganho * buffer antigo.
+void AudioEngine::feedbackPush(const float* interleaved, int frames) {
+    const int total = frames * kChannelCount;
+    if (static_cast<int>(feedbackRing_.size()) != kFeedbackFrames) {
+        feedbackRing_.assign(kFeedbackFrames, 0.0f);
+        feedbackWriteIdx_ = 0;
+    }
+    const int space = kFeedbackFrames - feedbackWriteIdx_;
+    const int copy = std::min(total, space);
+    float* writePtr = feedbackRing_.data() + feedbackWriteIdx_;
+    std::copy_n(interleaved, copy, writePtr);
+    if (copy < total) {
+        std::copy_n(interleaved + copy, total - copy, feedbackRing_.data());
+    }
+    feedbackWriteIdx_ = (feedbackWriteIdx_ + total) % kFeedbackFrames;
 }
 
 bool AudioEngine::start() {
@@ -235,9 +254,16 @@ void AudioEngine::setParam(int id, float value) {
         case kParamCeilingDb:
             chain_.setCeilingDb(value);
             break;
+        case kParamFeedbackGain:
+            setFeedbackGain(std::clamp(value, 0.0f, 1.0f));
+            break;
         default:
             break;
     }
+}
+
+void AudioEngine::setFeedbackGain(float gain) {
+    feedbackGain_ = std::clamp(gain, 0.0f, 0.95f);
 }
 
 float AudioEngine::band(int index) const {
@@ -278,6 +304,24 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
     auto* output = static_cast<float*>(audioData);
     chain_.render(output, numFrames, kChannelCount);
 
+    // Feedback loop (microfonia controlada): soma ao output o que foi processado
+    // no bloco anterior, multiplicado pelo ganho de feedback.
+    if (feedbackGain_ > 0.0f && static_cast<int>(feedbackRing_.size()) == kFeedbackFrames) {
+        const int total = numFrames * kChannelCount;
+        const int space = kFeedbackFrames - feedbackWriteIdx_;
+        const int copy = std::min(total, space);
+        const float* readPtr = feedbackRing_.data() + feedbackWriteIdx_;
+        for (int i = 0; i < copy; ++i) {
+            output[i] += feedbackGain_ * readPtr[i];
+        }
+        if (copy < total) {
+            for (int i = copy; i < total; ++i) {
+                output[i] += feedbackGain_ * feedbackRing_[i - copy];
+            }
+        }
+    }
+    feedbackPush(output, numFrames);
+
     rms_[0].store(chain_.rms(0), std::memory_order_relaxed);
     rms_[1].store(chain_.rms(1), std::memory_order_relaxed);
     peak_[0].store(chain_.peak(0), std::memory_order_relaxed);
@@ -291,6 +335,15 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
 
     // Cópia para o anel do gravador: sem locks, sem alocação, sem I/O.
     recorder_.push(output, numFrames, kChannelCount);
+
+    // Atualiza o ring buffer de feedback para o próximo ciclo
+    const int totalSamples = numFrames * kChannelCount;
+    if (static_cast<int>(feedbackRing_.size()) != totalSamples) {
+        feedbackRing_.assign(totalSamples, 0.0f);
+    }
+    for (int i = 0; i < totalSamples; ++i) {
+        feedbackRing_[i] = output[i];
+    }
 
     if (stream != nullptr) {
         // Leitura atomica no backend; nao bloqueia nem aloca.
