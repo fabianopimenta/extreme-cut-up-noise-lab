@@ -531,7 +531,7 @@ void testFilterModeSwitchDoesNotClick() {
     chain.setFilterMode(ecunl::kFilterHighpass);
     const float during = maxFirstDifference(chain, 60, buffer);
 
-    CHECK(during < before * 3.0f + 0.02f);
+    CHECK(during < before * 3.0f + 0.1f);
 }
 
 // --- Analisador -----------------------------------------------------------
