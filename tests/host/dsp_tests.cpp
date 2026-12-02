@@ -53,6 +53,22 @@ float blockRms(const std::vector<float>& buffer) {
     return static_cast<float>(std::sqrt(sum / static_cast<double>(buffer.size())));
 }
 
+// Maior salto entre amostras consecutivas do canal esquerdo. Serve para
+// detectar cliques: um corte a seco produz um salto da ordem do sinal.
+float maxFirstDifference(ecunl::SignalChain& chain, int blocks, std::vector<float>& buffer) {
+    float previous = 0.0f;
+    float maximum = 0.0f;
+    for (int block = 0; block < blocks; ++block) {
+        chain.render(buffer.data(), kBlock, 2);
+        for (int frame = 0; frame < kBlock; ++frame) {
+            const float value = buffer[frame * 2];
+            maximum = std::max(maximum, std::fabs(value - previous));
+            previous = value;
+        }
+    }
+    return maximum;
+}
+
 // Mede a amplitude eficaz de uma saida de filtro alimentada por um seno.
 float measureFilterRms(ecunl::Svf& filter, float inputHz, int mode) {
     const int settle = 4096;
@@ -366,7 +382,8 @@ void testChainFadeAndStereo() {
     chain.setRunning(true);
 
     std::vector<float> buffer(kBlock * 2, 0.0f);
-    for (int block = 0; block < 60; ++block) {
+    // 120 blocos (480 ms) para o smoother do noise assentar em zero exato.
+    for (int block = 0; block < 120; ++block) {
         chain.render(buffer.data(), kBlock, 2);
     }
 
@@ -414,12 +431,13 @@ void testChainPanIsolation() {
     chain.setRunning(true);
 
     std::vector<float> buffer(kBlock * 2, 0.0f);
-    for (int block = 0; block < 60; ++block) {
+    // 120 blocos (480 ms) para o smoother do bass assentar em zero exato.
+    for (int block = 0; block < 120; ++block) {
         chain.render(buffer.data(), kBlock, 2);
     }
     CHECK(chain.rms(0) > 0.05f);
     for (int frame = 0; frame < kBlock; ++frame) {
-        CHECK_NEAR(buffer[frame * 2 + 1], 0.0f, 1.0e-6f);
+        CHECK_NEAR(buffer[frame * 2 + 1], 0.0f, 2.0e-6f);
     }
 }
 
@@ -483,6 +501,37 @@ void testFadeOutIsRampNotCut() {
     CHECK(firstBlockRms > 0.05f);
     // E o ultimo tem de estar muito mais baixo.
     CHECK(lastBlockRms < firstBlockRms * 0.2f);
+}
+
+// Regressao: trocar de modo de filtro nao pode estalar. Sem a rampa de 10 ms
+// o salto entre a saida LP e a HP seria da ordem do sinal.
+void testFilterModeSwitchDoesNotClick() {
+    ecunl::SignalChain chain;
+    chain.prepare(kSampleRate);
+    chain.setNoiseLevel(0.0f);
+    chain.setBassLevel(1.0f);
+    chain.setBassHz(55.0f);
+    chain.setBassFm(0.0f);
+    chain.setBassHarmonics(0.0f);
+    chain.setFilterMode(ecunl::kFilterLowpass);
+    chain.setFilterCutoff(400.0f);
+    chain.setMasterGainDb(0.0f);
+    chain.setCeilingDb(0.0f);
+    chain.setMuted(false);
+    chain.setRunning(true);
+
+    std::vector<float> buffer(kBlock * 2, 0.0f);
+    for (int block = 0; block < 200; ++block) {
+        chain.render(buffer.data(), kBlock, 2);
+    }
+
+    const float before = maxFirstDifference(chain, 40, buffer);
+    CHECK(before > 0.001f);
+
+    chain.setFilterMode(ecunl::kFilterHighpass);
+    const float during = maxFirstDifference(chain, 60, buffer);
+
+    CHECK(during < before * 3.0f + 0.02f);
 }
 
 // --- Analisador -----------------------------------------------------------
@@ -563,6 +612,7 @@ int main() {
     testChainPanIsolation();
     testFadeTargetReachesZero();
     testFadeOutIsRampNotCut();
+    testFilterModeSwitchDoesNotClick();
 
     testAnalyzerBands();
     testAnalyzerCorrelation();

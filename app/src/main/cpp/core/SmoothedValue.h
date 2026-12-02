@@ -28,6 +28,11 @@ public:
 
     float next() {
         const float diff = target_ - current_;
+        // Se o alvo e' zero e estamos extremamente perto, força zero exato.
+        if (target_ == 0.0f && std::fabs(current_) < 1.0e-5f) {
+            current_ = 0.0f;
+            return current_;
+        }
         // Abaixo deste valor o alvo e' inaudivel em qualquer ganho; assenta
         // exatamente para que settled() seja determinista.
         if (std::fabs(diff) < kEpsilon) {

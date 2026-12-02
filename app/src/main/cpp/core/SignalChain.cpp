@@ -25,6 +25,13 @@ void SignalChain::prepare(double sampleRate) {
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
 
+    // 10 ms para trocar de modelo sem estalo.
+    changeFadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.010));
+    changeFade_ = 1.0f;
+    changeFadeTarget_ = 1.0f;
+    activeDistortionType_ = pendingDistortionType_.load(std::memory_order_relaxed);
+    activeFilterMode_ = pendingFilterMode_.load(std::memory_order_relaxed);
+
     noiseLevel_.reset(pendingNoiseLevel_.load(std::memory_order_relaxed));
     bassLevel_.reset(pendingBassLevel_.load(std::memory_order_relaxed));
     masterGain_.reset(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
@@ -187,11 +194,21 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
     bass_.setFm(pendingBassFm_.load(std::memory_order_relaxed));
     bass_.setHarmonics(pendingBassHarmonics_.load(std::memory_order_relaxed));
 
-    const int distortionType = pendingDistortionType_.load(std::memory_order_relaxed);
+    const int requestedDistortion = pendingDistortionType_.load(std::memory_order_relaxed);
+    const int requestedFilterMode = pendingFilterMode_.load(std::memory_order_relaxed);
     const float distortionDrive = pendingDistortionDrive_.load(std::memory_order_relaxed);
     const float distortionMix = pendingDistortionMix_.load(std::memory_order_relaxed);
+
+    // Troca de modelo (distorcao ou modo de filtro) so com o sinal em
+    // silencio: 10 ms de descida, troca, 10 ms de subida.
+    if ((requestedDistortion != activeDistortionType_ ||
+         requestedFilterMode != activeFilterMode_) &&
+        changeFadeTarget_ > 0.0f) {
+        changeFadeTarget_ = 0.0f;
+    }
+
     for (int channel = 0; channel < 2; ++channel) {
-        distortion_[channel].setType(distortionType);
+        distortion_[channel].setType(activeDistortionType_);
         distortion_[channel].setDrive(distortionDrive);
         distortion_[channel].setMix(distortionMix);
         limiter_[channel].setCeilingDb(pendingCeilingDb_.load(std::memory_order_relaxed));
@@ -199,8 +216,6 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
 
     cutoff_.setTarget(pendingCutoffHz_.load(std::memory_order_relaxed));
     updateFilterCoefficients();
-
-    const int filterMode = pendingFilterMode_.load(std::memory_order_relaxed);
 
     float noiseLeft = 0.0f;
     float noiseRight = 0.0f;
@@ -223,6 +238,25 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
                                        : std::max(fade - fadeStep_, fadeTarget);
         }
 
+        // Rampa de troca de modelo: quando chega a zero, os modelos pendentes
+        // entram com o filtro e a distorcao ja limpos.
+        if (changeFade_ != changeFadeTarget_) {
+            changeFade_ = (changeFadeTarget_ > changeFade_)
+                              ? std::min(changeFade_ + changeFadeStep_, changeFadeTarget_)
+                              : std::max(changeFade_ - changeFadeStep_, changeFadeTarget_);
+            if (changeFade_ == 0.0f && changeFadeTarget_ == 0.0f) {
+                activeDistortionType_ = requestedDistortion;
+                activeFilterMode_ = requestedFilterMode;
+                for (int channel = 0; channel < 2; ++channel) {
+                    distortion_[channel].reset();
+                    distortion_[channel].setType(activeDistortionType_);
+                    filter_[channel].reset();
+                    formant_[channel].reset();
+                }
+                changeFadeTarget_ = 1.0f;
+            }
+        }
+
         const float noise = noise_.next() * noiseLevel_.next();
         const float bass = bass_.next() * bassLevel_.next();
 
@@ -232,7 +266,7 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         left = distortion_[0].process(left);
         right = distortion_[1].process(right);
 
-        switch (filterMode) {
+        switch (activeFilterMode_) {
             case kLowpass: {
                 left = filter_[0].process(left).lp;
                 right = filter_[1].process(right).lp;
@@ -257,7 +291,7 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
                 break;
         }
 
-        const float gain = masterGain_.next() * fade;
+        const float gain = masterGain_.next() * fade * changeFade_;
         left *= gain;
         right *= gain;
 

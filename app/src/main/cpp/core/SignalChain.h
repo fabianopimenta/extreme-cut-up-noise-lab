@@ -104,6 +104,14 @@ private:
     std::atomic<float> fadeGain_{0.0f};
     float fadeStep_ = 0.0f;
 
+    // Troca de modelo (distorcao / modo de filtro) sem estalo: o sinal desce
+    // a zero em 10 ms, os modelos novos entram e o sinal sobe outra vez.
+    int activeDistortionType_ = Distortion::kClean;
+    int activeFilterMode_ = kLowpass;
+    float changeFade_ = 1.0f;
+    float changeFadeTarget_ = 1.0f;
+    float changeFadeStep_ = 0.0f;
+
     std::atomic<float> pendingNoiseLevel_{0.25f};
     std::atomic<int> pendingNoiseColor_{NoisePlethora::kWhite};
     std::atomic<float> pendingNoiseDensity_{1.0f};
