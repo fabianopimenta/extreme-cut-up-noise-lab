@@ -47,6 +47,12 @@ data class EngineUiState(
     // 4 Lanes independentes
     val lanes: List<LaneState> = List(4) { LaneState() },
 
+    // Cut-Up / Hard Pan
+    val cutUpEnabled: Boolean = false,
+    val cutUpDensity: Float = 0.5f,
+    val cutUpProbability: Float = 0.5f,
+    val hardPanMode: Int = 0, // 0=Dual Mono, 1=Alternate, 2=Invert
+
     // Meters
     val rmsL: Float = 0f,
     val rmsR: Float = 0f,
@@ -79,6 +85,15 @@ data class EngineUiState(
 
     /** Obtém o estado de uma lane específica. */
     fun lane(index: Int): LaneState = lanes[index]
+
+    /** Nome legível do modo de hard pan atual. */
+    val hardPanModeName: String
+        get() = when (hardPanMode) {
+            0 -> "Dual Mono"
+            1 -> "Alternate L/R"
+            2 -> "Invert Phase"
+            else -> "Desconhecido"
+        }
 }
 
 /**

@@ -164,23 +164,32 @@ private fun ScenesBar(controller: AudioController) {
     }
 }
 
+/** Cor distinta por cena de assinatura de hard panning. */
+private fun sceneColor(id: String): Color {
+    return when (id) {
+        "sickness_hp"    -> Color(0xFF1E2320)   // cinza escuro
+        "kazumoto_endo_hp" -> Color(0xFF151815) // cinza mais escuro
+        "facialmess_hp"  -> Color(0xFF1E2520)   // cinza esverdeado
+        "developer_hp"   -> Color(0xFF151818)   // cinza azulado
+        "boar_hp"        -> Color(0xFF1E2525)   // cinza violeta
+        "xome_hp"        -> Color(0xFF2A1E2E)   // roxo escuro (distinto)
+        else -> Color(0xFF151715)
+    }
+}
+
 @Composable
 private fun SceneButton(
     scene: Preset,
     sceneById: MutableMap<String, Preset>,
     onApply: () -> Unit,
 ) {
-    val enabled by remember { mutableStateOf(true) }
-
     Box(
         Modifier
             .width(68.dp)
             .height(44.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(
-                if (enabled) Color(0xFF1E2320) else Color(0xFF151715)
-            )
-            .border(1.dp, if (enabled) Ecunl.Amber else Ecunl.MetalLine, RoundedCornerShape(6.dp))
+            .background(sceneColor(scene.id))
+            .border(1.dp, Ecunl.Amber, RoundedCornerShape(6.dp))
             .padding(2.dp)
             .clickable(onClick = { onApply() }) {
                 pointerInput { }
@@ -195,18 +204,103 @@ private fun SceneButton(
             Text(
                 scene.name,
                 style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 0.4.sp),
-                color = if (enabled) Ecunl.TextPrimary else Ecunl.TextDim,
+                color = Ecunl.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 scene.id,
                 style = LabelStyle.copy(fontSize = 6.sp, letterSpacing = 0.3.sp),
-                color = if (enabled) Ecunl.TextFaint else Ecunl.MetalLine,
+                color = Ecunl.TextFaint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** Botão híbrido inteligente: toque rápido (< 220 ms) trava aberto (TRAVADO/LATCHED),
+ * toque longo (>= 220 ms) mantém enquanto o dedo está pressionado (SEGURANDO/HOLDING),
+ * soltar o dedo fecha (FECHADO/CLOSED). */
+@Composable
+private fun HybridButton(
+    laneIndex: Int,
+    initialState: HybridButtonState,
+    onStateChange: (HybridButtonState) -> Unit,
+    onTouch: (Int, Long) -> Unit,
+) {
+    val state by remember { mutableStateOf(initialState) }
+    val isPressed by remember { mutableStateOf(false) }
+
+    val backgroundColor = when (state) {
+        HybridButtonState.LATCHED -> Ecunl.Lime.copy(alpha = 0.18f)
+        HybridButtonState.HOLDING -> Ecunl.Amber.copy(alpha = 0.18f)
+        HybridButtonState.CLOSED -> Color(0xFF121412)
+    }
+    val borderColor = when (state) {
+        HybridButtonState.LATCHED -> Ecunl.Lime
+        HybridButtonState.HOLDING -> Ecunl.Amber
+        HybridButtonState.CLOSED -> Ecunl.MetalLine
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(backgroundColor)
+            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { isPressed = true },
+                    onRelease = { isPressed = false },
+                ) {
+                    // Detecção de duração será feita pelo controller via onTouch
+                }
+            }
+            .androidxClickable { /* toque rápido tratado pelo controller via onLaneTouchEvent */ },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            Led(
+                active = state != HybridButtonState.CLOSED,
+                color = when (state) {
+                    HybridButtonState.LATCHED -> Ecunl.Lime
+                    HybridButtonState.HOLDING -> Ecunl.Amber
+                    HybridButtonState.CLOSED -> Ecunl.TextFaint
+                },
+                size = 6.dp,
+            )
+            Text(
+                text = when (state) {
+                    HybridButtonState.LATCHED -> "TRAVADO"
+                    HybridButtonState.HOLDING -> "SEGURANDO"
+                    HybridButtonState.CLOSED -> "FECHADO"
+                },
+                style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 0.6.sp),
+                color = when (state) {
+                    HybridButtonState.LATCHED -> Ecunl.Lime
+                    HybridButtonState.HOLDING -> Ecunl.Amber
+                    HybridButtonState.CLOSED -> Ecunl.TextDim
+                },
+                maxLines = 1,
+            )
+            if (isPressed) {
+                Text(
+                    text = "▲",
+                    style = LabelStyle.copy(fontSize = 8.sp),
+                    color = Ecunl.TextPrimary,
+                )
+            }
+        }
+    }
+
+    // Sincroniza mudanças de estado com o controller
+    LaunchedEffect(state) {
+        onStateChange(state)
     }
 }
 
@@ -318,6 +412,108 @@ private fun TopBar(
 
         TextButton(onClick = onInfo) {
             Text("INFO", style = LabelStyle.copy(fontSize = 9.sp), color = Ecunl.Lime)
+        }
+    }
+}
+
+/** Faixa de visualização do sinal: mostra as barras do analisador nativo
+ * (12 bandas) em tempo real. */
+@Composable
+private fun SignalPathStrip(state: EngineUiState) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(Color(0xFF0E100E))
+            .border(1.dp, Ecunl.MetalLine.copy(alpha = 0.4f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "ANALISADOR",
+                style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 1.0.sp),
+                color = Ecunl.TextFaint,
+            )
+            SpectrumBars(
+                bands = state.bands,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                accent = Ecunl.Cyan,
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "RMS L ${"%.2f".format(state.rmsL)}",
+                    style = LabelStyle.copy(fontSize = 7.sp),
+                    color = Ecunl.TextDim,
+                )
+                Text(
+                    text = "RMS R ${"%.2f".format(state.rmsR)}",
+                    style = LabelStyle.copy(fontSize = 7.sp),
+                    color = Ecunl.TextDim,
+                )
+                Text(
+                    text = "Peak ${"%.2f".format(state.peakL.coerceAtLeast(state.peakR))}",
+                    style = LabelStyle.copy(fontSize = 7.sp),
+                    color = Ecunl.TextDim,
+                )
+                Text(
+                    text = "Corr ${"%.2f".format(state.correlation)}",
+                    style = LabelStyle.copy(fontSize = 7.sp),
+                    color = Ecunl.TextDim,
+                )
+            }
+        }
+    }
+}
+
+/** Barra de status inferior: mostra estado do motor, cut-up e níveis gerais. */
+@Composable
+private fun StatusStrip(state: EngineUiState) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .background(Color(0xFF0E100E))
+            .border(1.dp, Ecunl.MetalLine.copy(alpha = 0.4f))
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = if (state.running) "MOTOR ON" else "MOTOR OFF",
+                style = LabelStyle.copy(fontSize = 8.sp),
+                color = if (state.running) Ecunl.Lime else Ecunl.TextDim,
+            )
+            Text(
+                text = if (state.muted) "MUTE ON" else "MUTE OFF",
+                style = LabelStyle.copy(fontSize = 8.sp),
+                color = if (state.muted) Ecunl.Red else Ecunl.TextDim,
+            )
+            Text(
+                text = "Cut-Up ${if (state.cutUpEnabled != null && state.cutUpEnabled) "ON" else "OFF"}",
+                style = LabelStyle.copy(fontSize = 8.sp),
+                color = Ecunl.TextDim,
+            )
+            Text(
+                text = "HardPan ${state.hardPanModeName}",
+                style = LabelStyle.copy(fontSize = 8.sp),
+                color = Ecunl.TextDim,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "XRUN ${state.underruns}",
+                style = LabelStyle.copy(fontSize = 8.sp),
+                color = if (state.underruns == 0) Ecunl.TextFaint else Ecunl.Red,
+            )
         }
     }
 }
@@ -480,6 +676,33 @@ private fun LanePanel(
                         "PANIC (destró tudo)",
                         style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 0.6.sp),
                         color = Ecunl.TextDim,
+                    )
+                }
+            }
+
+            // --- Botão Cut-Up ON/OFF ---
+            Button(
+                onClick = { controller.setCutUpEnabled(!controller.state.value.cutUpEnabled) },
+                enabled = state.running,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        if (controller.state.value.cutUpEnabled) Color(0xFF1E2120) else Color(0xFF151715)
+                    )
+                    .border(1.dp, if (controller.state.value.cutUpEnabled) Ecunl.Lime else Ecunl.MetalLine, RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    Text(
+                        text = if (controller.state.value.cutUpEnabled) "CUT UP ON" else "CUT UP OFF",
+                        style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
+                        color = if (controller.state.value.cutUpEnabled) Ecunl.Lime else Ecunl.TextDim,
+                        maxLines = 1,
                     )
                 }
             }
