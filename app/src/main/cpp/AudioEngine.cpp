@@ -326,6 +326,32 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream,
     feedbackPush(output, numFrames);
 
     rms_[0].store(chain_.rms(0), std::memory_order_relaxed);
+    rms_[1].store(chain_.rms(1), std::memory_order_relaxed);
+    peak_[0].store(chain_.peak(0), std::memory_order_relaxed);
+    peak_[1].store(chain_.peak(1), std::memory_order_relaxed);
+    correlation_.store(chain_.correlation(), std::memory_order_relaxed);
+    envelope_.store(chain_.envelope(), std::memory_order_relaxed);
+    transients_.store(chain_.transientDensity(), std::memory_order_relaxed);
+    for (int band = 0; band < Analyzer::kBands; ++band) {
+        bands_[band].store(chain_.band(band), std::memory_order_relaxed);
+    }
+
+    // Cópia para o anel do gravador: sem locks, sem alocação, sem I/O.
+    recorder_.push(output, numFrames, kChannelCount);
+
+    if (stream != nullptr) {
+        // Leitura atomica no backend; nao bloqueia nem aloca.
+        const oboe::ResultWithValue<int32_t> xruns = stream->getXRunCount();
+        if (xruns) {
+            underruns_.store(xruns.value(), std::memory_order_relaxed);
+        }
+    }
+
+    return oboe::DataCallbackResult::Continue;
+}
+
+bool AudioEngine::onError(oboe::AudioStream* /*stream*/, oboe::Result error) {
+    setLastError(std::string("Audio error: ") + oboe::convertToText(error));
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Audio error: %s", oboe::convertToText(error));
     return false;
 }
