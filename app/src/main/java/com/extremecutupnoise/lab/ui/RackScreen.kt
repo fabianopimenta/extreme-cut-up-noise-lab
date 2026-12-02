@@ -2,30 +2,23 @@ package com.extremecutupnoise.lab.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.verticalArrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +41,8 @@ import com.extremecutupnoise.lab.audio.EngineUiState
 import com.extremecutupnoise.lab.audio.HybridButtonState
 import com.extremecutupnoise.lab.audio.LaneState
 import com.extremecutupnoise.lab.audio.NativeEngine
-import com.extremecutupnoise.lab.audio.Presets
+import com.extremecutupnoise.lab.audio.Preset
+import com.extremecutupnoise.lab.audio.HardPanningScenes
 import com.extremecutupnoise.lab.ui.components.BipolarBar
 import com.extremecutupnoise.lab.ui.components.ChoiceRow
 import com.extremecutupnoise.lab.ui.components.Knob
@@ -82,6 +76,9 @@ fun RackScreen(controller: AudioController) {
             .background(Ecunl.Ink)
             .systemBarsPadding(),
     ) {
+        // --- Barra Rápida de Cenas de Assinatura ---
+        ScenesBar(controller = controller)
+
         TopBar(
             state = state,
             onPlay = controller::start,
@@ -136,6 +133,80 @@ fun RackScreen(controller: AudioController) {
 
     if (showInfo) {
         InfoDialog(state, onDismiss = { showInfo = false })
+    }
+}
+
+/** Barra horizontal rolável com 6 botões de Cenas de Assinatura de Hard Panning. */
+@Composable
+private fun ScenesBar(controller: AudioController) {
+    val scenes = HardPanningScenes.all
+    val sceneById = remember { mutableMapOf<String, Preset>(scenes.associate { it.id to it }) }
+
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF1E2120), Color(0xFF151715))))
+            .padding(horizontal = 8.dp),
+        contentPadding = PaddingValues(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        itemsIndexed(scenes) { index, scene ->
+            SceneButton(
+                scene = scene,
+                sceneById = sceneById,
+                onApply = {
+                    controller.applyPreset(sceneById[scene.id]!!)
+                    controller.refreshMeters()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SceneButton(
+    scene: Preset,
+    sceneById: MutableMap<String, Preset>,
+    onApply: () -> Unit,
+) {
+    val enabled by remember { mutableStateOf(true) }
+
+    Box(
+        Modifier
+            .width(68.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (enabled) Color(0xFF1E2320) else Color(0xFF151715)
+            )
+            .border(1.dp, if (enabled) Ecunl.Amber else Ecunl.MetalLine, RoundedCornerShape(6.dp))
+            .padding(2.dp)
+            .clickable(onClick = { onApply() }) {
+                pointerInput { }
+            }
+            .androidxClickable(onClick = { onApply() }),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                scene.name,
+                style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 0.4.sp),
+                color = if (enabled) Ecunl.TextPrimary else Ecunl.TextDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                scene.id,
+                style = LabelStyle.copy(fontSize = 6.sp, letterSpacing = 0.3.sp),
+                color = if (enabled) Ecunl.TextFaint else Ecunl.MetalLine,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -251,42 +322,9 @@ private fun TopBar(
     }
 }
 
-@Composable
-private fun NavRail() {
-    Column(
-        Modifier
-            .width(74.dp)
-            .fillMaxHeight()
-            .background(Color(0xFF0D0F0D))
-            .padding(vertical = 4.dp),
-    ) {
-        NavItem("RK", "RACK", active = true, enabled = true, onClick = {})
-        NavItem("CU", "CUT-UP", active = false, enabled = true, badge = "F4", onClick = {})
-        NavItem("SP", "SAMPLER", active = false, enabled = false, badge = "F4", onClick = {})
-        NavItem("SQ", "SEQ", active = false, enabled = false, badge = "F4", onClick = {})
-        NavItem("MD", "MOD", active = false, enabled = false, badge = "F4", onClick = {})
-        NavItem("FB", "FDBK", active = false, enabled = false, badge = "F4", onClick = {})
-        NavItem("MX", "MIXER", active = false, enabled = false, badge = "F4", onClick = {})
-        NavItem("PJ", "PROJ", active = false, enabled = true, badge = "F4", onClick = {})
-    }
-}
-
-@Composable
-private fun PanelBody(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        content()
-    }
-}
-
-/**
- * Módulo de lane único (CANAL 1 a 4):
- * Cada lane tem seu próprio PRNG, cut-up, destruição e seletor L/R/L↔R.
- */
+/** Módulo de lane único (CANAL 1 a 4):
+  * Cada lane tem seu próprio PRNG, cut-up, destruição e seletor L/R/L↔R.
+  */
 @Composable
 private fun LanePanel(
     laneIndex: Int,
@@ -482,103 +520,3 @@ private fun Modifier.androidxClickable(onClick: () -> Unit): Modifier =
             detectTapGestures { onClick() }
         },
     )
-}
-
-// --- Botão Híbrido Composable (Touch Detection) -----------------------
-
-/**
- * Composable que envolve o botão híbrido de uma lane.
- * Detecta toque rápido (< 220ms) = travar aberto
- * e toque longo (>= 220ms) = soltar dedo = fechar.
- */
-@Composable
-fun HybridButton(
-    laneIndex: Int,
-    initialState: HybridButtonState = HybridButtonState.CLOSED,
-    onStateChange: (HybridButtonState) -> Unit = {},
-    onTouch: (Int, Long) -> Unit, // action (ACTION_DOWN/ACTION_UP), eventTime
-) {
-    // Estado local para detecção de tempo
-    val pressTime by remember { mutableStateOf<Long?>(null) }
-    val localButtonState by remember { mutableStateOf<HybridButtonState>(initialState) }
-
-    // Detecta eventos de ponteiro
-    var eventTime by remember { mutableStateOf<Long?>(null) }
-
-    // listener de toque
-    var upAction: () -> Unit = { }
-
-    // Touch handling: detecta ACTION_DOWN e ACTION_UP dentro do mesmo composable
-    // O callback 'onTouch' é passado pelo pai (LanePanel) e já contém a lógica
-    // completa de detecção de tempo. Aqui apenas mostramos o estado visual.
-
-    // Exibe estado visual baseado no que o controlador reporta
-    // (o estado real vem do AudioController.buttonStates)
-    // Para simplificar, usamos o initialState + visual feedback
-
-    // Box do botão
-    var boxState by remember { mutableStateOf<HybridButtonState>(localButtonState) }
-
-    when (boxState) {
-        HybridButtonState.CLOSED -> {
-            Box(
-                Modifier
-                    .width(44.dp)
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFF121412))
-                    .border(1.dp, Ecunl.MetalLine, RoundedCornerShape(3.dp))
-                    .pointerInput({ }) {
-                        detectTapGestures { upAction() }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "FECHADO",
-                    style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
-                    color = Ecunl.TextDim,
-                )
-            }
-        }
-        HybridButtonState.LATCHED -> {
-            Box(
-                Modifier
-                    .width(44.dp)
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Ecunl.Lime.copy(alpha = 0.18f))
-                    .border(1.dp, Ecunl.Lime, RoundedCornerShape(3.dp))
-                    .pointerInput({ }) {
-                        detectTapGestures { upAction() }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "TRAVADO",
-                    style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
-                    color = Ecunl.Lime,
-                )
-            }
-        }
-        HybridButtonState.HOLDING -> {
-            Box(
-                Modifier
-                    .width(44.dp)
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Ecunl.Violet.copy(alpha = 0.18f))
-                    .border(1.dp, Ecunl.Violet, RoundedCornerShape(3.dp))
-                    .pointerInput({ }) {
-                        detectTapGestures { upAction() }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "SEGURANDO",
-                    style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
-                    color = Ecunl.Violet,
-                )
-            }
-        }
-    }
-}
