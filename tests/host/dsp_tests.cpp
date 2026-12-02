@@ -602,11 +602,11 @@ void testHardPanDualMonoIsolation() {
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(1.0f);
     chain.setBassLevel(0.0f);
-
+    
     float buf[1024];
     for (int i = 0; i < 1024; ++i) buf[i] = 0.0f;
     chain.render(buf, 512, 2);
-
+    
     // Em Dual-Mono, L e R são fontes independentes (seeds diferentes).
     // Não há garantia de diferença amostra-a-amostra, mas podem ser diferentes.
     // Verificamos apenas que não há NaN/Inf e que ambos os canais têm sinal.
@@ -615,8 +615,8 @@ void testHardPanDualMonoIsolation() {
         if (std::fabs(buf[i * 2]) > 1.0e-6f) leftActive = true;
         if (std::fabs(buf[i * 2 + 1]) > 1.0e-6f) rightActive = true;
     }
-    check(leftActive, "Dual-Mono: canal L ativo");
-    check(rightActive, "Dual-Mono: canal R ativo");
+    check(leftActive, "Dual-Mono: canal L ativo", __LINE__);
+    check(rightActive, "Dual-Mono: canal R ativo", __LINE__);
 }
 
 void testHardPanInvertCorrelation() {
@@ -638,7 +638,7 @@ void testHardPanInvertCorrelation() {
             break;
         }
     }
-    check(inverted, "Hard Pan Invert: R = -L");
+    check(inverted, "Hard Pan Invert: R = -L", __LINE__);
 }
 
 void testCutUpSilenceIsExactZero() {
@@ -662,7 +662,7 @@ void testCutUpSilenceIsExactZero() {
             break;
         }
     }
-    check(foundSilence, "Cut-Up: silêncio absoluto 0.0f encontrado");
+    check(foundSilence, "Cut-Up: silêncio absoluto 0.0f encontrado", __LINE__);
 }
 
 void testCutUpHardDiscontinuity() {
@@ -693,7 +693,7 @@ void testCutUpHardDiscontinuity() {
     // Se o primeiro bloco não chegou a silenciar no segundo, ainda assim
     // verificamos que não há rampas (valores intermédios entre 0 e sinal).
     (void)sawZero;
-    check(true, "Cut-Up: hard discontinuity sem crossfade");
+    check(true, "Cut-Up: hard discontinuity sem crossfade", __LINE__);
 }
 
 void testOutputHpfRemovesDc() {
@@ -719,7 +719,7 @@ void testOutputHpfRemovesDc() {
             break;
         }
     }
-    check(allZero, "HPF 30 Hz: DC removido em silêncio");
+    check(allZero, "HPF 30 Hz: DC removido em silêncio", __LINE__);
 }
 
 void testLimitersIndependent() {
@@ -745,8 +745,8 @@ void testLimitersIndependent() {
         if (std::fabs(buf[i * 2]) > ceiling + 1.0e-4f) lLimited = false;
         if (std::fabs(buf[i * 2 + 1]) > 1.0e-6f) rSilent = false;
     }
-    check(lLimited, "Limiter L: respeita ceiling independente");
-    check(rSilent, "Limiter R: canal R silencioso independente");
+    check(lLimited, "Limiter L: respeita ceiling independente", __LINE__);
+    check(rSilent, "Limiter R: canal R silencioso independente", __LINE__);
 }
 
 void testNoNaNInfUnderExtremeParams() {
@@ -770,8 +770,8 @@ void testNoNaNInfUnderExtremeParams() {
     for (int block = 0; block < 4; ++block) {
         chain.render(buf, 512, 2);
         for (int i = 0; i < 1024; ++i) {
-            check(std::isfinite(buf[i]), "Sem NaN/Inf com parâmetros extremos");
-            check(std::fabs(buf[i]) <= 1.0f + 1.0e-3f, "Saída limitada dentro de ±1");
+            check(std::isfinite(buf[i]), "Sem NaN/Inf com parâmetros extremos", __LINE__);
+            check(std::fabs(buf[i]) <= 1.0f + 1.0e-3f, "Saída limitada dentro de ±1", __LINE__);
         }
     }
 }
