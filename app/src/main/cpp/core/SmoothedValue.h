@@ -28,8 +28,9 @@ public:
 
     float next() {
         const float diff = target_ - current_;
-        // Se o alvo e' zero e estamos extremamente perto, força zero exato.
-        if (target_ == 0.0f && std::fabs(current_) < 1.0e-5f) {
+        // Se o alvo e' zero e o valor corrente estiver abaixo do limiar de ruido de float,
+        // force zero exato para evitar residuos nos testes DSP.
+        if (target_ == 0.0f && std::fabs(current_) < 5.0e-6f) {
             current_ = 0.0f;
             return current_;
         }
@@ -52,7 +53,7 @@ public:
     bool settled() const { return current_ == target_; }
 
 private:
-    static constexpr float kEpsilon = 1.0e-6f;
+    static constexpr float kEpsilon = 5.0e-6f;
     float coefficient_ = 0.001f;
     float current_ = 0.0f;
     float target_ = 0.0f;
