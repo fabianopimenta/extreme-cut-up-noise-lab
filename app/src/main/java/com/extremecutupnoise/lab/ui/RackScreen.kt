@@ -234,7 +234,7 @@ private fun TopBar(
                 color = Ecunl.TextPrimary,
             )
             Text(
-                "NOISE PLETHORA / EXTREME BASS / DISTORTION / FORMANT",
+                "FASE 4 · MOTOR CUT-UP 4-LANE",
                 style = LabelStyle.copy(fontSize = 7.sp, letterSpacing = 1.2.sp),
                 color = Ecunl.TextFaint,
             )
