@@ -602,6 +602,8 @@ void testHardPanDualMonoIsolation() {
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(1.0f);
     chain.setBassLevel(0.0f);
+    chain.setMuted(false);
+    chain.setRunning(true);
     
     float buf[1024];
     for (int i = 0; i < 1024; ++i) buf[i] = 0.0f;

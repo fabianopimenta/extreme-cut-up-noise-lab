@@ -414,8 +414,11 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         float right = noiseR + bassR;
 
         // --- DC Offset +0.15f antes da distorção (clipping assimétrico) ---
-        left += 0.15f;
-        right += 0.15f;
+        // Apenas injeta DC em canais com sinal ativo. Canais silenciados pelo
+        // Pan/HardPan (ganho 0.0f) devem permanecer em zero absoluto, sem
+        // vazamento pelo filtro HPF de saída.
+        if (left != 0.0f) left += 0.15f;
+        if (right != 0.0f) right += 0.15f;
 
         // --- Estágio 1 de distorção ---------------------------------------
         left = distortionL_[0].process(left);
