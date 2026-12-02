@@ -87,6 +87,7 @@ private:
     Recorder recorder_;
     std::vector<float> feedbackRing_; // ring buffer circular (2s estéreo @ 48k)
     int feedbackWriteIdx_ = 0;
+    int feedbackReadIdx_ = 0;
 
     float feedbackGain_ = 0.0f;
 
