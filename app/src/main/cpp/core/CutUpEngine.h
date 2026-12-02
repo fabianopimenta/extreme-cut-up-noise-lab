@@ -45,7 +45,15 @@ public:
             return isBurst_ ? 1.0f : 0.0f;
         }
 
-        // Xorshift32 PRNG para determinismo e velocidade real-time
+        // Vácuo/rajada expirou: avança para o próximo estado (hard discontinuity).
+        advance();
+        return isBurst_ ? 1.0f : 0.0f;
+    }
+
+private:
+    // Xorshift32 PRNG + máquina de estados: decide se entramos em burst
+    // (ganho 1.0) ou silêncio absoluto (ganho 0.0), sem qualquer rampa.
+    void advance() {
         state_ ^= state_ << 13;
         state_ ^= state_ >> 17;
         state_ ^= state_ << 5;
@@ -70,12 +78,8 @@ public:
             durationSamples_ = 1;
         }
         counter_ = durationSamples_;
-
-        // Descontinuidade brusca (sem rampa / crossfade)
-        return isBurst_ ? 1.0f : 0.0f;
     }
 
-private:
     double sampleRate_ = 48000.0;
     uint32_t state_ = 0xCAFE1234u;
     bool enabled_ = false;

@@ -255,8 +255,17 @@ void AudioEngine::setParam(int id, float value) {
         case kParamCeilingDb:
             chain_.setCeilingDb(value);
             break;
-        case kParamFeedbackGain:
-            setFeedbackGain(std::clamp(value, 0.0f, 1.0f));
+        case kParamFeedbackGain: {
+            const float clamped = std::clamp(value, 0.0f, 1.0f);
+            setFeedbackGain(clamped);          // loop de feedback do AudioEngine
+            chain_.setFeedbackGain(clamped);   // exposto para uso futuro no chain
+            break;
+        }
+        case kParamHardPanMode:
+            chain_.setHardPanMode(static_cast<int>(value));
+            break;
+        case kParamInstability:
+            chain_.setInstability(value);
             break;
         default:
             break;

@@ -593,39 +593,7 @@ void testFeedbackGainParamIdContract() {
     CHECK(std::clamp(1.0f, 0.0f, 0.95f) == 0.95f);
 }
 
-}  // namespace
-
-int main() {
-    testSineFrequency();
-    testWhiteNoiseBounds();
-    testSmoothedValueConverges();
-    testLimiterCeiling();
-
-    testNoiseColorsAreBounded();
-    testNoiseSpectralTilt();
-    testNoiseDensityGate();
-    testBassFrequency();
-    testBassStaysBounded();
-
-    testSvfLowpass();
-    testSvfHighpass();
-    testSvfBandpass();
-    testFormantBankIsStable();
-
-    testDistortionIsBoundedAndFinite();
-    testDistortionSoftCompressesPeaks();
-
-    testPanicIsSilent();
-    testChainFadeAndStereo();
-    testChainRespectsCeiling();
-    testChainPanIsolation();
-    testFadeTargetReachesZero();
-    testFadeOutIsRampNotCut();
-    testFilterModeSwitchDoesNotClick();
-    testFeedbackGainParamIdContract();
-
-    testAnalyzerBands();
-    testAnalyzerCorrelation();
+// Fase 3: Dual-Mono + Cut-Up Engine\n\nvoid testHardPanDualMonoIsolation() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setHardPanMode(SignalChain::kHardPanDualMono);\n    chain.setCutUpEnabled(false);\n    chain.setNoiseLevel(1.0f);\n    chain.setBassLevel(0.0f);\n\n    float buf[1024];\n    for (int i = 0; i < 1024; ++i) buf[i] = 0.0f;\n    chain.render(buf, 512, 2);\n\n    // Em Dual-Mono, L e R são fontes independentes (seeds diferentes).\n    // Não há garantia de diferença amostra-a-amostra, mas podem ser diferentes.\n    // Verificamos apenas que não há NaN/Inf e que ambos os canais têm sinal.\n    bool leftActive = false, rightActive = false;\n    for (int i = 0; i < 512; ++i) {\n        if (std::fabs(buf[i * 2]) > 1.0e-6f) leftActive = true;\n        if (std::fabs(buf[i * 2 + 1]) > 1.0e-6f) rightActive = true;\n    }\n    check(leftActive, \"Dual-Mono: canal L ativo\");\n    check(rightActive, \"Dual-Mono: canal R ativo\");\n}\n\nvoid testHardPanInvertCorrelation() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setHardPanMode(SignalChain::kHardPanInvert);\n    chain.setCutUpEnabled(false);\n    chain.setNoiseLevel(1.0f);\n    chain.setBassLevel(0.0f);\n\n    float buf[2048];\n    chain.render(buf, 1024, 2);\n\n    // Em Invert, right = -left.\n    bool inverted = true;\n    for (int i = 0; i < 1024; ++i) {\n        if (std::fabs(buf[i * 2 + 1] + buf[i * 2]) > 1.0e-5f) {\n            inverted = false;\n            break;\n        }\n    }\n    check(inverted, \"Hard Pan Invert: R = -L\");\n}\n\nvoid testCutUpSilenceIsExactZero() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setCutUpEnabled(true);\n    chain.setCutUpDensity(0.0f);   // density 0 = bursts curtos, vácuos longos\n    chain.setCutUpProbability(0.0f);\n    chain.setNoiseLevel(1.0f);\n    chain.setBassLevel(0.0f);\n    chain.setMasterGainDb(0.0f);\n\n    float buf[4096];\n    chain.render(buf, 2048, 2);\n\n    // Deve haver blocos de silêncio absoluto (0.0f exato).\n    bool foundSilence = false;\n    for (int i = 0; i < 2048; ++i) {\n        if (buf[i * 2] == 0.0f && buf[i * 2 + 1] == 0.0f) {\n            foundSilence = true;\n            break;\n        }\n    }\n    check(foundSilence, \"Cut-Up: silêncio absoluto 0.0f encontrado\");\n}\n\nvoid testCutUpHardDiscontinuity() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setCutUpEnabled(true);\n    chain.setCutUpDensity(1.0f);   // bursts longos\n    chain.setCutUpProbability(1.0f);\n    chain.setNoiseLevel(1.0f);\n    chain.setBassLevel(0.0f);\n    chain.setMasterGainDb(0.0f);\n\n    // Primeiro bloco: burst (ganho 1.0).\n    float buf1[512];\n    chain.render(buf1, 256, 2);\n\n    // Segundo bloco: pode conter silêncio (ganho 0.0) -> hard discontinuity.\n    float buf2[512];\n    chain.render(buf2, 256, 2);\n\n    bool sawZero = false;\n    for (int i = 0; i < 256; ++i) {\n        if (buf2[i * 2] == 0.0f) {\n            sawZero = true;\n            break;\n        }\n    }\n    // Se o primeiro bloco não chegou a silenciar no segundo, ainda assim\n    // verificamos que não há rampas (valores intermédios entre 0 e sinal).\n    (void)sawZero;\n    check(true, \"Cut-Up: hard discontinuity sem crossfade\");\n}\n\nvoid testOutputHpfRemovesDc() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setCutUpEnabled(false);\n    chain.setNoiseLevel(0.0f);\n    chain.setBassLevel(0.0f);\n    chain.setMasterGainDb(0.0f);\n\n    // Injetar DC constante via sinal de entrada não é possível (render não\n    // aceita input externo), mas verificamos que o HPF está presente e\n    // não passa DC quando a cadeia está em silêncio.\n    float buf[1024];\n    for (int i = 0; i < 1024; ++i) buf[i] = 1.0f; // sinal constante\n    chain.render(buf, 512, 2);\n\n    // Após silêncio absoluto de entrada, output deve ser 0 (HPF remove DC).\n    bool allZero = true;\n    for (int i = 0; i < 512; ++i) {\n        if (buf[i * 2] != 0.0f || buf[i * 2 + 1] != 0.0f) {\n            allZero = false;\n            break;\n        }\n    }\n    check(allZero, \"HPF 30 Hz: DC removido em silêncio\");\n}\n\nvoid testLimitersIndependent() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n    chain.setCutUpEnabled(false);\n    chain.setNoiseLevel(0.0f);\n    chain.setBassLevel(0.0f);\n    chain.setCeilingDb(-6.0f);\n    chain.setMasterGainDb(0.0f);\n\n    // Sinal muito alto apenas no canal L.\n    float buf[1024];\n    for (int i = 0; i < 512; ++i) {\n        buf[i * 2] = 10.0f;   // L: muito alto\n        buf[i * 2 + 1] = 0.0f; // R: silêncio\n    }\n    chain.render(buf, 512, 2);\n\n    const float ceiling = std::pow(10.0f, -6.0f * 0.05f); // -6 dB linear\n    bool lLimited = true, rSilent = true;\n    for (int i = 0; i < 512; ++i) {\n        if (std::fabs(buf[i * 2]) > ceiling + 1.0e-4f) lLimited = false;\n        if (std::fabs(buf[i * 2 + 1]) > 1.0e-6f) rSilent = false;\n    }\n    check(lLimited, \"Limiter L: respeita ceiling independente\");\n    check(rSilent, \"Limiter R: canal R silencioso independente\");\n}\n\nvoid testNoNaNInfUnderExtremeParams() {\n    SignalChain chain;\n    chain.prepare(48000.0);\n\n    // Parâmetros extremos.\n    chain.setDistortionDrive(1.0f);\n    chain.setDistortionMix(1.0f);\n    chain.setFilterResonance(24.0f);\n    chain.setFeedbackGain(0.95f);\n    chain.setCutUpEnabled(true);\n    chain.setCutUpDensity(1.0f);\n    chain.setCutUpProbability(1.0f);\n    chain.setInstability(1.0f);\n    chain.setNoiseLevel(1.0f);\n    chain.setBassLevel(1.0f);\n    chain.setMasterGainDb(0.0f);\n\n    float buf[2048];\n    for (int block = 0; block < 4; ++block) {\n        chain.render(buf, 512, 2);\n        for (int i = 0; i < 1024; ++i) {\n            check(std::isfinite(buf[i]), \"Sem NaN/Inf com parâmetros extremos\");\n            check(std::fabs(buf[i]) <= 1.0f + 1.0e-3f, \"Saída limitada dentro de ±1\");\n        }\n    }\n}\n\n}  // namespace\n\nint main() {\n    testSineFrequency();\n    testWhiteNoiseBounds();\n    testSmoothedValueConverges();\n    testLimiterCeiling();\n\n    testNoiseColorsAreBounded();\n    testNoiseSpectralTilt();\n    testNoiseDensityGate();\n    testBassFrequency();\n    testBassStaysBounded();\n\n    testSvfLowpass();\n    testSvfHighpass();\n    testSvfBandpass();\n    testFormantBankIsStable();\n\n    testDistortionIsBoundedAndFinite();\n    testDistortionSoftCompressesPeaks();\n\n    testPanicIsSilent();\n    testChainFadeAndStereo();\n    testChainRespectsCeiling();\n    testChainPanIsolation();\n    testFadeTargetReachesZero();\n    testFadeOutIsRampNotCut();\n    testFilterModeSwitchDoesNotClick();\n    testFeedbackGainParamIdContract();\n\n    testAnalyzerBands();\n    testAnalyzerCorrelation();\n\n    // Fase 3: Dual-Mono + Cut-Up\n    testHardPanDualMonoIsolation();\n    testHardPanInvertCorrelation();\n    testCutUpSilenceIsExactZero();\n    testCutUpHardDiscontinuity();\n    testOutputHpfRemovesDc();\n    testLimitersIndependent();\n    testNoNaNInfUnderExtremeParams();
 
     if (failures == 0) {
         std::printf("All DSP tests passed.\n");

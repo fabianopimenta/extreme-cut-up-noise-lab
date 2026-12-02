@@ -49,6 +49,10 @@ data class EngineUiState(
     // Feedback
     val feedbackGain: Float = 0f,
 
+    // Hard Pan / Instability
+    val hardPanMode: Int = NativeEngine.PARAM_HARD_PAN_MODE,
+    val instability: Float = 0f,
+
     // Meters
     val rmsL: Float = 0f,
     val rmsR: Float = 0f,
@@ -312,6 +316,16 @@ class AudioController(context: Context) : AutoCloseable {
     fun setFeedbackGain(value: Float) {
         engine.setParam(NativeEngine.PARAM_FEEDBACK_GAIN, value)
         _state.update { it.copy(feedbackGain = value) }
+    }
+
+    fun setHardPanMode(mode: Int) {
+        engine.setParam(NativeEngine.PARAM_HARD_PAN_MODE, mode.toFloat())
+        _state.update { it.copy(hardPanMode = mode) }
+    }
+
+    fun setInstability(value: Float) {
+        engine.setParam(NativeEngine.PARAM_INSTABILITY, value)
+        _state.update { it.copy(instability = value) }
     }
 
     // --- Gravação ---------------------------------------------------------

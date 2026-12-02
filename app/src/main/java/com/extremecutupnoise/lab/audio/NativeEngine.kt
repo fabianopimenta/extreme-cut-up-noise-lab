@@ -162,6 +162,8 @@ class NativeEngine : AutoCloseable {
         const val PARAM_CUT_UP_ENABLED = 19
         const val PARAM_CUT_UP_DENSITY = 20
         const val PARAM_CUT_UP_PROBABILITY = 21
+        const val PARAM_HARD_PAN_MODE = 22
+        const val PARAM_INSTABILITY = 23
 
         const val NOISE_WHITE = 0
         const val NOISE_PINK = 1

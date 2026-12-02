@@ -32,6 +32,9 @@ enum ParamId : int {
     kParamCutUpEnabled = 19,
     kParamCutUpDensity = 20,
     kParamCutUpProbability = 21,
+
+    kParamHardPanMode = 22,
+    kParamInstability = 23,
 };
 
 enum FilterModeId : int {
