@@ -596,9 +596,9 @@ void testFeedbackGainParamIdContract() {
 // Fase 3: Dual-Mono + Cut-Up Engine
 
 void testHardPanDualMonoIsolation() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
-    chain.setHardPanMode(SignalChain::kHardPanDualMono);
+    chain.setHardPanMode(ecunl::SignalChain::kHardPanDualMono);
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(1.0f);
     chain.setBassLevel(0.0f);
@@ -620,9 +620,9 @@ void testHardPanDualMonoIsolation() {
 }
 
 void testHardPanInvertCorrelation() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
-    chain.setHardPanMode(SignalChain::kHardPanInvert);
+    chain.setHardPanMode(ecunl::SignalChain::kHardPanInvert);
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(1.0f);
     chain.setBassLevel(0.0f);
@@ -642,7 +642,7 @@ void testHardPanInvertCorrelation() {
 }
 
 void testCutUpSilenceIsExactZero() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
     chain.setCutUpEnabled(true);
     chain.setCutUpDensity(0.0f);   // density 0 = bursts curtos, vácuos longos
@@ -666,7 +666,7 @@ void testCutUpSilenceIsExactZero() {
 }
 
 void testCutUpHardDiscontinuity() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
     chain.setCutUpEnabled(true);
     chain.setCutUpDensity(1.0f);   // bursts longos
@@ -697,7 +697,7 @@ void testCutUpHardDiscontinuity() {
 }
 
 void testOutputHpfRemovesDc() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(0.0f);
@@ -723,7 +723,7 @@ void testOutputHpfRemovesDc() {
 }
 
 void testLimitersIndependent() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
     chain.setCutUpEnabled(false);
     chain.setNoiseLevel(0.0f);
@@ -750,7 +750,7 @@ void testLimitersIndependent() {
 }
 
 void testNoNaNInfUnderExtremeParams() {
-    SignalChain chain;
+    ecunl::SignalChain chain;
     chain.prepare(48000.0);
 
     // Parâmetros extremos.
