@@ -465,14 +465,9 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         left *= gain;
         right *= gain;
 
-        // --- Hard mute (panic) --------------------------------------------
-        if (hardMuted) {
-            left = 0.0f;
-            right = 0.0f;
-        } else {
-            left = limiterL_[0].process(left);
-            right = limiterR_[0].process(right);
-        }
+        // --- Limiters independentes por canal (antes do hard mute) --------
+        left = limiterL_[0].process(left);
+        right = limiterR_[0].process(right);
 
         // --- HPF 4ª ordem @ 30 Hz (remove DC e subgraves inaudíveis) -----
         left = hpfL_.process(left);
@@ -481,6 +476,13 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         // --- Limiter final independente por canal -------------------------
         left = limiterL_[1].process(left);
         right = limiterR_[1].process(right);
+
+        // --- Hard mute (panic) — aplica após todo o DSP para garantir
+        //     silêncio absoluto mesmo com estado residual do HPF. --------
+        if (hardMuted) {
+            left = 0.0f;
+            right = 0.0f;
+        }
 
         left = sanitize(left);
         right = sanitize(right);
