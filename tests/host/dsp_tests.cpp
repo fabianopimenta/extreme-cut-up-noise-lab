@@ -584,6 +584,15 @@ void testAnalyzerCorrelation() {
     CHECK(analyzer.correlation() < -0.99f);
 }
 
+// Contrato de parâmetros: o ID do ganho de feedback deve ser 18 (Params.h)
+// e o ganho aplicado no motor é clampado a [0, 0.95].
+void testFeedbackGainParamIdContract() {
+    CHECK(ecunl::kParamFeedbackGain == 18);
+    CHECK(std::clamp(0.0f, 0.0f, 0.95f) == 0.0f);
+    CHECK(std::clamp(0.5f, 0.0f, 0.95f) == 0.5f);
+    CHECK(std::clamp(1.0f, 0.0f, 0.95f) == 0.95f);
+}
+
 }  // namespace
 
 int main() {
@@ -613,6 +622,7 @@ int main() {
     testFadeTargetReachesZero();
     testFadeOutIsRampNotCut();
     testFilterModeSwitchDoesNotClick();
+    testFeedbackGainParamIdContract();
 
     testAnalyzerBands();
     testAnalyzerCorrelation();

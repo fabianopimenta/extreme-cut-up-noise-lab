@@ -276,13 +276,17 @@ float AudioEngine::band(int index) const {
 
 bool AudioEngine::startRecording(const std::string& path, int bitDepth) {
     if (!running_.load(std::memory_order_acquire)) {
-        setLastError("Não é possível gravar com o motor parado");
+        setLastError("Erro de gravação: O motor de áudio não está rodando.");
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Gravação falhou: motor parado.");
         return false;
     }
     const int32_t rate = sampleRate_.load(std::memory_order_relaxed);
     const bool ok = recorder_.start(path, rate > 0 ? rate : 48000, kChannelCount, bitDepth);
     if (!ok) {
-        setLastError(recorder_.lastError());
+        setLastError("Erro no gravador: " + recorder_.lastError());
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Recorder start falhou: %s", recorder_.lastError().c_str());
+    } else {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag, "Gravação iniciada: %s", path.c_str());
     }
     return ok;
 }

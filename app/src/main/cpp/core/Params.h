@@ -29,6 +29,9 @@ enum ParamId : int {
     kParamMasterDb = 16,
     kParamCeilingDb = 17,
     kParamFeedbackGain = 18,
+    kParamCutUpEnabled = 19,
+    kParamCutUpDensity = 20,
+    kParamCutUpProbability = 21,
 };
 
 enum FilterModeId : int {

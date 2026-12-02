@@ -54,13 +54,13 @@ public:
     std::string openLog() const;
     // Feedback loop (microfonia): ganho aplicado ao áudio que já passou pelo
     // chain e foi gravado, criando uma iteração controlada.
-    static constexpr int kParamFeedbackGain = 100;
+    // kParamFeedbackGain é definido no enum Params::ParamId (valor 18).
     float feedbackGain() const { return feedbackGain_; }
     void setFeedbackGain(float gain);
 
-    // Feedback loop (microfonia): ring buffer circular FIXO (~2 s estéreo @ 48k).
+    // Feedback loop (microfonia): ring buffer circular FIXO (~2 s estéreo @ 48 kHz).
     // feedbackWriteIdx_ avança a cada push; o onAudioReady lê do mesmo buffer.
-    static constexpr int kFeedbackFrames = 9600;  // ~2 s estéreo @ 48 kHz
+    static constexpr int kFeedbackFrames = 192000;  // 2 s estéreo @ 48 kHz
     void feedbackPush(const float* interleaved, int frames);
 
     // Gravação WAV (escrita fora do thread de áudio).

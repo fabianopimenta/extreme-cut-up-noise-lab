@@ -85,12 +85,20 @@ private:
 
     double sampleRate_ = 48000.0;
 
-    NoisePlethora noise_;
-    ExtremeBass bass_;
-    Distortion distortion_[2];
-    Svf filter_[2];
-    FormantBank formant_[2];
-    Limiter limiter_[2];
+    NoisePlethora noiseL_;
+    NoisePlethora noiseR_;
+    ExtremeBass bassL_;
+    ExtremeBass bassR_;
+    Distortion distortionL_[2]; // 2 stages? or 1?
+    Distortion distortionR_[2];
+    Svf filterL_[2];
+    Svf filterR_[2];
+    FormantBank formantL_[2];
+    FormantBank formantR_[2];
+    Limiter limiterL_[2];
+    Limiter limiterR_[2];
+    CutUpEngine cutupL_;
+    CutUpEngine cutupR_;
     Analyzer analyzer_;
 
     SmoothedValue noiseLevel_;
