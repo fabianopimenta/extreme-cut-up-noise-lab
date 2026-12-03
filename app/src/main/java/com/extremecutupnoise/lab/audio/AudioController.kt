@@ -255,6 +255,33 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(feedbackGain = value) }
     }
 
+    // --- Cut-Up / Hard Pan -------------------------------------------------
+
+    fun setCutUpEnabled(enabled: Boolean) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_ENABLED, if (enabled) 1f else 0f)
+        _state.update { it.copy(cutUpEnabled = enabled) }
+    }
+
+    fun setCutUpDensity(value: Float) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_DENSITY, value)
+        _state.update { it.copy(cutUpDensity = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setCutUpProbability(value: Float) {
+        engine.setParam(NativeEngine.PARAM_CUT_UP_PROBABILITY, value)
+        _state.update { it.copy(cutUpProbability = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setHardPanMode(mode: Int) {
+        engine.setParam(NativeEngine.PARAM_HARD_PAN_MODE, mode.toFloat())
+        _state.update { it.copy(hardPanMode = mode.coerceIn(0, 2)) }
+    }
+
+    fun setInstability(value: Float) {
+        engine.setParam(NativeEngine.PARAM_INSTABILITY, value)
+        _state.update { it.copy(instability = value.coerceIn(0f, 1f)) }
+    }
+
     // --- Lane Controls ----------------------------------------------------
 
     /** Define todos os parâmetros de uma lane e atualiza o estado. */

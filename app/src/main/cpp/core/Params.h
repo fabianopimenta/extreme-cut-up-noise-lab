@@ -41,6 +41,13 @@ enum ParamId : int {
     kParamLane3CutRate = 24,
     kParamLane3SilenceRatio = 25,
     kParamLane3Level = 26,
+
+    // Cut-Up / Hard Pan / Instability (parâmetros 27-31)
+    kParamCutUpEnabled = 27,
+    kParamCutUpDensity = 28,
+    kParamCutUpProbability = 29,
+    kParamHardPanMode = 30,
+    kParamInstability = 31,
 };
 
 enum FilterModeId : int {

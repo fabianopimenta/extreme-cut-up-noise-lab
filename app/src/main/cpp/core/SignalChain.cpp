@@ -28,27 +28,22 @@ void SignalChain::prepare(double sampleRate) {
     masterGain_.prepare(sampleRate_, 20.0f);
     cutoff_.prepare(sampleRate_, 30.0f);
 
-    // 150 ms exatos, independentes do smoother dos ganhos.
-    fadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.150));
+    // Corte seco (sem rampa de transporte).
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
 
-    // 10 ms para trocar de modelo sem estalo.
-    changeFadeStep_ = static_cast<float>(1.0 / (sampleRate_ * 0.010));
-    changeFade_ = 1.0f;
-    changeFadeTarget_ = 1.0f;
-    activeDistortionType_ = pendingDistortionType_.load(std::memory_order_relaxed);
-    activeFilterMode_ = pendingFilterMode_.load(std::memory_order_relaxed);
+    hardPanAltOnLeft_ = true;
+    hardPanAltCounter_ = static_cast<int>(0.050 * sampleRate_);
 
     noiseLevel_.reset(pendingNoiseLevel_.load(std::memory_order_relaxed));
     bassLevel_.reset(pendingBassLevel_.load(std::memory_order_relaxed));
     masterGain_.reset(dbToGain(pendingMasterGainDb_.load(std::memory_order_relaxed)));
     cutoff_.reset(pendingCutoffHz_.load(std::memory_order_relaxed));
 
-    // Inicializar parâmetros de cada lane a partir dos pending
+    // Inicializar parâmetros de cada lane a partir dos defaults da struct Lane
     for (int i = 0; i < 4; ++i) {
-        // Os parâmetros de lane (active, panRoute, destruction, cutRate, silenceRatio, level)
-        // são aplicados no render(); aqui apenas deixamos os pending prontos.
+        lanes_[i].cutup.setDensity(lanes_[i].cutRate);
+        lanes_[i].cutup.setProbability(lanes_[i].silenceRatio);
     }
 }
 
@@ -68,6 +63,8 @@ void SignalChain::reset() {
     analyzer_.reset();
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
+    hardPanAltOnLeft_ = true;
+    hardPanAltCounter_ = 0;
 }
 
 void SignalChain::setNoiseLevel(float level) {
@@ -158,6 +155,46 @@ void SignalChain::setCutUpProbability(float probability) {
     pendingCutUpProbability_.store(clampf(probability, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
+void SignalChain::setLaneActive(int lane, bool active) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].active = active;
+}
+
+void SignalChain::setLanePanRoute(int lane, int route) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].panRoute = route & 3;
+}
+
+void SignalChain::setLaneDestruction(int lane, float value) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].destruction = clampf(value, 0.0f, 1.0f);
+    // Destruição aumenta drive do 1.º estágio e mix do 2.º estágio,
+    // e ressonância do filtro SVF (caos/desarmonia).
+    const float d = lanes_[lane].destruction;
+    lanes_[lane].distortion[0].setDrive(d);
+    lanes_[lane].distortion[1].setMix(d * 0.8f);
+    for (int channel = 0; channel < 2; ++channel) {
+        lanes_[lane].filter[channel].setResonance(0.707f + d * 22.0f);
+    }
+}
+
+void SignalChain::setLaneCutRate(int lane, float value) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].cutRate = clampf(value, 0.0f, 1.0f);
+    lanes_[lane].cutup.setDensity(lanes_[lane].cutRate);
+}
+
+void SignalChain::setLaneSilenceRatio(int lane, float value) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].silenceRatio = clampf(value, 0.0f, 1.0f);
+    lanes_[lane].cutup.setProbability(lanes_[lane].silenceRatio);
+}
+
+void SignalChain::setLaneLevel(int lane, float value) {
+    if (lane < 0 || lane > 3) return;
+    lanes_[lane].level = clampf(value, 0.0f, 1.0f);
+}
+
 void SignalChain::setHardPanMode(int mode) {
     pendingHardPanMode_.store(mode, std::memory_order_relaxed);
 }
@@ -167,20 +204,25 @@ void SignalChain::setInstability(float amount) {
 }
 
 void SignalChain::setRunning(bool running) {
+    // Corte seco: ganho de transporte definido imediatamente, sem rampa.
     fadeTarget_.store(running ? 1.0f : 0.0f, std::memory_order_relaxed);
+    fadeGain_.store(fadeTarget_.load(std::memory_order_relaxed), std::memory_order_relaxed);
 }
 
 bool SignalChain::fadeSettled() const {
-    return fadeGain_.load(std::memory_order_relaxed) ==
-           fadeTarget_.load(std::memory_order_relaxed);
+    return true;
 }
 
 void SignalChain::setMuted(bool muted) {
+    // Corte seco sem rampa (sem clique: o hardMuted atinge zero num bloco).
     if (muted) {
+        hardMuted_.store(true, std::memory_order_relaxed);
         fadeTarget_.store(0.0f, std::memory_order_relaxed);
+        fadeGain_.store(0.0f, std::memory_order_relaxed);
     } else {
         hardMuted_.store(false, std::memory_order_relaxed);
         fadeTarget_.store(1.0f, std::memory_order_relaxed);
+        fadeGain_.store(1.0f, std::memory_order_relaxed);
     }
 }
 
@@ -220,10 +262,27 @@ void SignalChain::applyHardPan(float& left, float& right) {
         case kHardPanDualMono:
             // L e R independentes: nada a fazer (sinal já separado).
             break;
-        case kHardPanAlternate:
-            // Já tratado pelo Cut-Up (cada canal tem seu próprio burst/silêncio).
-            // Quando um está em burst e o outro em silêncio, resulta em hard pan.
+        case kHardPanAlternate: {
+            // Alterna bursts entre 100 % L e 100 % R. A cada janela de
+            // duração variável (modulada pela instabilidade) inverte qual
+            // canal recebe o sinal, criando hard pan estéreo abrupto.
+            if (--hardPanAltCounter_ <= 0) {
+                hardPanAltOnLeft_ = !hardPanAltOnLeft_;
+                const float instability = pendingInstability_.load(std::memory_order_relaxed);
+                // Janela de 20 ms a 200 ms, mais curta com mais instabilidade.
+                const float ms = 20.0f + 180.0f * (1.0f - instability);
+                hardPanAltCounter_ = static_cast<int>((ms * 0.001f) * sampleRate_);
+                if (hardPanAltCounter_ < 1) {
+                    hardPanAltCounter_ = 1;
+                }
+            }
+            if (hardPanAltOnLeft_) {
+                right = 0.0f;
+            } else {
+                left = 0.0f;
+            }
             break;
+        }
         case kHardPanInvert:
             right = -right;
             break;
@@ -246,17 +305,12 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
     }
 
     const bool hardMuted = hardMuted_.load(std::memory_order_relaxed);
-    const float fadeTarget = fadeTarget_.load(std::memory_order_relaxed);
-    float fade = fadeGain_.load(std::memory_order_relaxed);
+    const float fade = fadeTarget_.load(std::memory_order_relaxed);
     const float gainMaster = masterGain_.next() * fade;
 
     for (int frame = 0; frame < frames; ++frame) {
-        // --- Fade de transporte -------------------------------------------
-        if (fade != fadeTarget) {
-            fade = (fadeTarget > fade)
-                       ? std::min(fade + fadeStep_, fadeTarget)
-                       : std::max(fade - fadeStep_, fadeTarget);
-        }
+        // Ganho de transporte: corte seco (sem rampa de 150 ms).
+        // fadeGain_ é atualizado instantaneamente por setRunning/setMuted/panic.
 
         float leftSum = 0.0f;
         float rightSum = 0.0f;
@@ -294,6 +348,9 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         // --- Saída master + fade ------------------------------------------
         float left = leftSum * gainMaster;
         float right = rightSum * gainMaster;
+
+        // --- Hard pan routing (Alternate / Invert / Dual Mono) ------------
+        applyHardPan(left, right);
 
         // --- Hard mute (panic) --------------------------------------------
         if (hardMuted) {

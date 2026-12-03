@@ -190,6 +190,14 @@ public:
     void setHardPanMode(int mode);
     void setInstability(float amount);
 
+    // --- Lane params (parâmetros 3-26, 6 por lane × 4 lanes) --------------
+    void setLaneActive(int lane, bool active);
+    void setLanePanRoute(int lane, int route);
+    void setLaneDestruction(int lane, float value);
+    void setLaneCutRate(int lane, float value);
+    void setLaneSilenceRatio(int lane, float value);
+    void setLaneLevel(int lane, float value);
+
     // Fade de transporte: rampa linear de 150 ms.
     void setRunning(bool running);
     bool fadeSettled() const;
@@ -233,6 +241,15 @@ private:
         bool active = false;
         int panRoute = 0; // 0=L, 1=R, 2=L<->R
         float level = 0.5f;
+
+        // Destruição (drive de distorção), taxa de corte (densidade do cut-up)
+        // e silêncio (probabilidade de silêncio do cut-up).
+        float destruction = 0.3f;
+        float cutRate = 0.5f;
+        float silenceRatio = 0.3f;
+
+        // Cor do ruído por lane (kWhite/kPink/kBrown).
+        int noiseColor = NoisePlethora::kWhite;
     };
     Lane lanes_[4];
 
@@ -244,18 +261,13 @@ private:
     SmoothedValue masterGain_;
     SmoothedValue cutoff_;
 
-    // Fade de arranque/paragem: rampa linear de 150 ms.
+    // Fade de arranque/paragem: corte seco (sem rampa).
     std::atomic<float> fadeTarget_{0.0f};
     std::atomic<float> fadeGain_{0.0f};
-    float fadeStep_ = 0.0f;
 
-    // Troca de modelo (distorção / modo de filtro) sem estalo: o sinal desce
-    // a zero em 10 ms, os modelos novos entram e o sinal sobe outra vez.
-    int activeDistortionType_ = Distortion::kClean;
-    int activeFilterMode_ = kLowpass;
-    float changeFade_ = 1.0f;
-    float changeFadeTarget_ = 1.0f;
-    float changeFadeStep_ = 0.0f;
+    // Fase de alternância L/R para kHardPanAlternate.
+    bool hardPanAltOnLeft_ = true;
+    int hardPanAltCounter_ = 0;
 
     // Parâmetros pendentes (ativados no próximo bloco de áudio).
     std::atomic<float> pendingNoiseLevel_{0.25f};

@@ -173,6 +173,13 @@ class NativeEngine : AutoCloseable {
         const val PARAM_LANE3_SILENCE_RATIO = 25
         const val PARAM_LANE3_LEVEL = 26
 
+        // Cut-Up / Hard Pan / Instability (IDs 27-31)
+        const val PARAM_CUT_UP_ENABLED = 27
+        const val PARAM_CUT_UP_DENSITY = 28
+        const val PARAM_CUT_UP_PROBABILITY = 29
+        const val PARAM_HARD_PAN_MODE = 30
+        const val PARAM_INSTABILITY = 31
+
         const val NOISE_WHITE = 0
         const val NOISE_PINK = 1
         const val NOISE_BROWN = 2
