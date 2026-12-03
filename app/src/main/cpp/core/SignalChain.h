@@ -255,6 +255,10 @@ private:
 
     Analyzer analyzer_;
 
+    // Limiters brickwall independentes L e R na saída master.
+    Limiter limiterL_;
+    Limiter limiterR_;
+
     // Smoothers (apenas para ganhos de transporte, nunca para gates de corte).
     SmoothedValue noiseLevel_;
     SmoothedValue bassLevel_;

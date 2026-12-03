@@ -45,6 +45,12 @@ void SignalChain::prepare(double sampleRate) {
         lanes_[i].cutup.setDensity(lanes_[i].cutRate);
         lanes_[i].cutup.setProbability(lanes_[i].silenceRatio);
     }
+
+    // Limiters master independentes L e R: ceiling em -0.3 dBFS
+    limiterL_.prepare(sampleRate_);
+    limiterR_.prepare(sampleRate_);
+    limiterL_.setCeilingDb(-0.3f);
+    limiterR_.setCeilingDb(-0.3f);
 }
 
 void SignalChain::reset() {
@@ -61,6 +67,8 @@ void SignalChain::reset() {
     }
 
     analyzer_.reset();
+    limiterL_.reset();
+    limiterR_.reset();
     fadeGain_.store(0.0f, std::memory_order_relaxed);
     fadeTarget_.store(0.0f, std::memory_order_relaxed);
     hardPanAltOnLeft_ = true;
@@ -348,6 +356,10 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
         // --- Saída master + fade ------------------------------------------
         float left = leftSum * gainMaster;
         float right = rightSum * gainMaster;
+
+        // --- Limiters brickwall independentes L e R (-0.3 dBFS) -----------
+        left = limiterL_.process(left);
+        right = limiterR_.process(right);
 
         // --- Hard pan routing (Alternate / Invert / Dual Mono) ------------
         applyHardPan(left, right);

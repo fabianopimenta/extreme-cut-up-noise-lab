@@ -84,6 +84,8 @@ void testLaneDecorrelation() {
     chain.setLanePanRoute(1, 0); // L
     chain.setLaneActive(2, true);
     chain.setLanePanRoute(2, 1); // R
+    chain.setLaneSilenceRatio(1, 0.0f); // cut-up nunca silencia Lane 1
+    chain.setLaneSilenceRatio(2, 0.0f); // cut-up nunca silencia Lane 2
     chain.setMasterGainDb(0.0f);
     chain.setRunning(true);
 
@@ -193,6 +195,31 @@ void testLimitersIndependentLr() {
     check(lLimited, "L channel limited by ceiling", __LINE__);
 }
 
+// Teste de Sanidade de Cenas de Hard Panning
+void testHardPanningScenes() {
+    ecunl::SignalChain chain;
+    chain.prepare(48000.0);
+
+    // Sickness_hp: Lane 0 Active, Lane 1 Active
+    chain.setLaneActive(0, true);
+    chain.setLaneActive(1, true);
+    chain.setLaneActive(2, false);
+    chain.setLaneActive(3, false);
+
+    // Ativa transporte para que o áudio seja renderizado (fade != 0)
+    chain.setRunning(true);
+
+    // Simula render
+    float buffer[512 * 2];
+    chain.render(buffer, 512, 2);
+
+    for (int i = 0; i < 512 * 2; ++i) {
+        if (std::isnan(buffer[i]) || std::isinf(buffer[i])) {
+            check(false, "NaN/Inf in sickness_hp output", __LINE__);
+        }
+    }
+}
+
 // Teste: parâmetro IDs contidos em Params.h
 void testParamIdContract() {
     // Master params: 0, 1, 2
@@ -235,28 +262,6 @@ void testParamIdContract() {
 }
 
 }  // namespace
-
-    // Teste de Sanidade de Cenas de Hard Panning
-    void testHardPanningScenes() {
-        ecunl::SignalChain chain;
-        chain.prepare(48000.0);
-        
-        // Sickness_hp: Lane 0 Active, Lane 1 Active
-        chain.setLaneActive(0, true);
-        chain.setLaneActive(1, true);
-        chain.setLaneActive(2, false);
-        chain.setLaneActive(3, false);
-        
-        // Simula render
-        float buffer[512 * 2];
-        chain.render(buffer, 512, 2);
-        
-        for (int i = 0; i < 512 * 2; ++i) {
-            if (std::isnan(buffer[i]) || std::isinf(buffer[i])) {
-                check(false, "NaN/Inf in sickness_hp output", __LINE__);
-            }
-        }
-    }
 
 int main() {
     std::printf("Running DSP host tests...\n");
