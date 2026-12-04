@@ -88,8 +88,6 @@ void testLaneDecorrelation() {
     chain.setLaneSilenceRatio(2, 0.0f); // cut-up nunca silencia Lane 2
     chain.setLaneLevel(1, 1.0f); // garantia de ganho adequado Lane 1
     chain.setLaneLevel(2, 1.0f); // garantia de ganho adequado Lane 2
-    chain.setLaneDensity(1, 1.0f); // garantia de ruído contínuo Lane 1
-    chain.setLaneDensity(2, 1.0f); // garantia de ruído contínuo Lane 2
     chain.setMasterGainDb(0.0f);
     chain.setRunning(true);
     chain.setMuted(false); // garantir que hardMuted_ não zero o output
