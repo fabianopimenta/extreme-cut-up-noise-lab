@@ -314,6 +314,13 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
 
     const bool hardMuted = hardMuted_.load(std::memory_order_relaxed);
     const float fade = fadeTarget_.load(std::memory_order_relaxed);
+
+    // --- Propagate pending master gain db to the smoother target ---
+    // This ensures that setMasterGainDb() calls from the UI are reflected
+    // in the render loop immediately, avoiding gainMaster == 0.0f silence.
+    const float pendingMasterGainDb = pendingMasterGainDb_.load(std::memory_order_relaxed);
+    const float linearGain = dbToGain(pendingMasterGainDb);
+    masterGain_.setTarget(linearGain);
     const float gainMaster = masterGain_.next() * fade;
 
     for (int frame = 0; frame < frames; ++frame) {
