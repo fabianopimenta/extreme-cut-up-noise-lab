@@ -88,6 +88,7 @@ void testLaneDecorrelation() {
     chain.setLaneSilenceRatio(2, 0.0f); // cut-up nunca silencia Lane 2
     chain.setMasterGainDb(0.0f);
     chain.setRunning(true);
+    chain.setMuted(false); // garantir que hardMuted_ não zero o output
 
     std::vector<float> buffer(kBlock * 2, 0.0f);
     for (int block = 0; block < 60; ++block) {
@@ -208,6 +209,7 @@ void testHardPanningScenes() {
 
     // Ativa transporte para que o áudio seja renderizado (fade != 0)
     chain.setRunning(true);
+    chain.setMuted(false); // garantir que hardMuted_ não zero o output
 
     // Simula render
     float buffer[512 * 2];
