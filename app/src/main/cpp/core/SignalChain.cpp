@@ -320,8 +320,8 @@ void SignalChain::render(float* interleaved, int frames, int channels) {
     // in the render loop immediately, avoiding gainMaster == 0.0f silence.
     const float pendingMasterGainDb = pendingMasterGainDb_.load(std::memory_order_relaxed);
     const float linearGain = dbToGain(pendingMasterGainDb);
-    masterGain_.setTarget(linearGain);
-    const float gainMaster = masterGain_.next() * fade;
+    masterGain_.reset(linearGain);
+    const float gainMaster = linearGain * fade;
 
     for (int frame = 0; frame < frames; ++frame) {
         // Ganho de transporte: corte seco (sem rampa de 150 ms).
