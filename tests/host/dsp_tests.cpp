@@ -97,8 +97,19 @@ void testLaneDecorrelation() {
         chain.render(buffer.data(), kBlock, 2);
     }
     // Os canais devem ser decorrelacionados (correlation <= 0.2)
+    if (std::fabs(chain.correlation()) > 0.2f) {
+        std::printf("DEBUG: Lane correlation failed: %.6f\n", static_cast<double>(chain.correlation()));
+    }
     checkNear(chain.correlation(), 0.0f, 0.2f, "Lane decorrelation", __LINE__);
+    
+    if (chain.rms(0) <= 0.05f) {
+        std::printf("DEBUG: Lane 1 RMS failed: %.6f\n", static_cast<double>(chain.rms(0)));
+    }
     check(chain.rms(0) > 0.05f, "Lane 1 L ativo RMS > 0", __LINE__);
+
+    if (chain.rms(1) <= 0.05f) {
+        std::printf("DEBUG: Lane 2 RMS failed: %.6f\n", static_cast<double>(chain.rms(1)));
+    }
     check(chain.rms(1) > 0.05f, "Lane 2 R ativo RMS > 0", __LINE__);
 }
 
