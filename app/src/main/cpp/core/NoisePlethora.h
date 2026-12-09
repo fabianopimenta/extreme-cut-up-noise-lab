@@ -23,6 +23,11 @@ public:
         reset(kDefaultSeed);
     }
 
+    void prepare(double sampleRate, uint32_t seed) {
+        sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+        reset(seed);
+    }
+
     void reset(uint32_t seed) {
         state_ = seed == 0u ? kDefaultSeed : seed;
         pink_[0] = pink_[1] = pink_[2] = pink_[3] = pink_[4] = pink_[5] = pink_[6] = 0.0f;

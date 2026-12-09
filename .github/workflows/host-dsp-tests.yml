@@ -1,0 +1,58 @@
+name: Host DSP Tests
+
+on:
+  push:
+    paths:
+      - 'app/src/main/cpp/**'
+      - 'tests/host/**'
+      - '.github/workflows/host-dsp-tests.yml'
+  pull_request:
+    paths:
+      - 'app/src/main/cpp/**'
+      - 'tests/host/**'
+      - '.github/workflows/host-dsp-tests.yml'
+
+jobs:
+  dsp-tests:
+    name: Run Host DSP Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Setup Ninja (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: seanmiddleditch/gha-setup-ninja@v4
+
+      - name: Configure CMake
+        run: cmake -S tests/host -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build DSP Tests
+        run: cmake --build build --config Release
+
+      - name: Run DSP Tests
+        working-directory: build
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            ./dsp_tests.exe
+          else
+            ./dsp_tests
+          fi
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsp-tests-logs-${{ matrix.os }}
+          path: build/*.log
+          if-no-files-found: ignore

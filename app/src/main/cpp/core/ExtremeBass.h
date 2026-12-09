@@ -13,8 +13,23 @@ public:
         reset();
     }
 
+    void prepare(double sampleRate, uint32_t seed) {
+        sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+        reset(seed);
+    }
+
     void reset() {
         carrier_ = 0.0f;
+        modulator_ = 0.0f;
+        phase_ = 0.0;
+    }
+
+    void reset(uint32_t seed) {
+        // Inicializa fase pseudoaleatória a partir da seed — isso decorrelaciona
+        // as lanes graves sem alterar o timbre (mesma frequência, fase diferente).
+        const double twoPi = 2.0f * kTwoPi;
+        phase_ = static_cast<double>(seed) / static_cast<double>(UINT32_MAX) * twoPi;
+        carrier_ = static_cast<float>(std::sin(phase_));
         modulator_ = 0.0f;
     }
 
@@ -61,6 +76,7 @@ private:
     float harmonics_ = 0.2f;
     float carrier_ = 0.0f;
     float modulator_ = 0.0f;
+    double phase_ = 0.0;
 };
 
 }  // namespace ecunl
