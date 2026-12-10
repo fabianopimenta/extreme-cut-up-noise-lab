@@ -16,6 +16,11 @@ public:
         reset(0xCAFE1234u);
     }
 
+    void prepare(double sampleRate, uint32_t seed) {
+        sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+        reset(seed);
+    }
+
     void reset(uint32_t seed) {
         state_ = seed == 0u ? 0xCAFE1234u : seed;
         isBurst_ = true;

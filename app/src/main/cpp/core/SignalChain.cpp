@@ -7,17 +7,29 @@ namespace ecunl {
 void SignalChain::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
 
-    // Lane independentes: inicializa todos os 4 lanes.
+    // Lane independentes: inicializa todos os 4 lanes com seeds unicos por lane
     for (int i = 0; i < 4; ++i) {
-        lanes_[i].noise.prepare(sampleRate_);
-        lanes_[i].bass.prepare(sampleRate_);
-        for (int channel = 0; channel < 2; ++channel) {
-            lanes_[i].distortion[channel].prepare(sampleRate_);
-            lanes_[i].filter[channel].prepare(sampleRate_);
-            lanes_[i].formant[channel].prepare(sampleRate_);
-            lanes_[i].limiter[channel].prepare(sampleRate_);
-        }
-        lanes_[i].cutup.prepare(sampleRate_);
+        // SplitMix32-based seed derivation for unique per-lane seeds
+        uint32_t s = 0x5EED1234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        s += 0x9E3779B9u;
+        s = (s ^ (s >> 16)) * 0x85EBCA6Bu;
+        s = (s ^ (s >> 13)) * 0xC2B2AE35u;
+        s = s ^ (s >> 16);
+        lanes_[i].noise.prepare(sampleRate_, s);
+
+        uint32_t b = 0xB4551234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        b += 0x9E3779B9u;
+        b = (b ^ (b >> 16)) * 0x85EBCA6Bu;
+        b = (b ^ (b >> 13)) * 0xC2B2AE35u;
+        b = b ^ (b >> 16);
+        lanes_[i].bass.prepare(sampleRate_, b);
+
+        uint32_t c = 0xCAFE1234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        c += 0x9E3779B9u;
+        c = (c ^ (c >> 16)) * 0x85EBCA6Bu;
+        c = (c ^ (c >> 13)) * 0xC2B2AE35u;
+        c = c ^ (c >> 16);
+        lanes_[i].cutup.prepare(sampleRate_, c);
     }
 
     analyzer_.prepare(sampleRate_);
@@ -55,15 +67,27 @@ void SignalChain::prepare(double sampleRate) {
 
 void SignalChain::reset() {
     for (int i = 0; i < 4; ++i) {
-        lanes_[i].noise.reset(0x5EED1234u + i);
-        lanes_[i].bass.reset();
-        for (int channel = 0; channel < 2; ++channel) {
-            lanes_[i].distortion[channel].reset();
-            lanes_[i].filter[channel].reset();
-            lanes_[i].formant[channel].reset();
-            lanes_[i].limiter[channel].reset();
-        }
-        lanes_[i].cutup.reset(0xCAFE1234u + i);
+        // SplitMix32-based seed derivation for unique per-lane seeds
+        uint32_t s = 0x5EED1234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        s += 0x9E3779B9u;
+        s = (s ^ (s >> 16)) * 0x85EBCA6Bu;
+        s = (s ^ (s >> 13)) * 0xC2B2AE35u;
+        s = s ^ (s >> 16);
+        lanes_[i].noise.reset(s);
+
+        uint32_t b = 0xB4551234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        b += 0x9E3779B9u;
+        b = (b ^ (b >> 16)) * 0x85EBCA6Bu;
+        b = (b ^ (b >> 13)) * 0xC2B2AE35u;
+        b = b ^ (b >> 16);
+        lanes_[i].bass.reset(b);
+
+        uint32_t c = 0xCAFE1234u ^ (static_cast<uint32_t>(i) * 0x9E3779B9u);
+        c += 0x9E3779B9u;
+        c = (c ^ (c >> 16)) * 0x85EBCA6Bu;
+        c = (c ^ (c >> 13)) * 0xC2B2AE35u;
+        c = c ^ (c >> 16);
+        lanes_[i].cutup.reset(c);
     }
 
     analyzer_.reset();

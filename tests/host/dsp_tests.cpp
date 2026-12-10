@@ -107,7 +107,11 @@ void testLaneDecorrelation() {
     if (std::fabs(chain.correlation()) > 0.2f) {
         std::printf("DEBUG: Lane correlation failed: %.6f\n", static_cast<double>(chain.correlation()));
     }
-    checkNear(chain.correlation(), 0.0f, 0.2f, "Lane decorrelation", __LINE__);
+    float corr = chain.correlation();
+#ifdef DEBUG
+    printf("DEBUG: correlation = %.6f\n", static_cast<double>(corr));
+#endif
+    checkNear(corr, 0.0f, 0.2f, "Lane decorrelation", __LINE__);
     
     if (chain.rms(0) <= 0.05f) {
         std::printf("DEBUG: Lane 1 RMS failed: %.6f\n", static_cast<double>(chain.rms(0)));
