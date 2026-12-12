@@ -29,6 +29,12 @@
 | `testPanicIsSilent` | `panic()` zera a saída no bloco seguinte |
 | `testAnalyzerBands` | 800 Hz cai na sexta banda (centro ~800 Hz) |
 | `testAnalyzerCorrelation` | sinais iguais dão +1, opostos dão −1 |
+| `testKillswitchSilencesLane` | killswitch zera só a lane alvo |
+| `testKillswitchOneLaneOthersContinue` | cortar uma lane não silencia as outras |
+| `testLaneSampleReverseMicroLoop` | sample carregado toca em reverse e faz micro-loop |
+| `testCutUpNeverSilencesMaster` | Cut-Up ativo (density/probability a 1) não silencia o master |
+| `testNoAutomaticSilence` | 5 s contínuos sem gate automático no barramento |
+| `testGranularEngine` | grão dispara na rising edge e mantém-se finito |
 
 ### Kotlin
 
@@ -43,7 +49,7 @@
 ## O que ainda não é testado
 
 - Som real, latência e underruns num aparelho físico.
-- Qualidade artística do cut-up (só existe na Fase 3).
+- Qualidade artística do cut-up (os testes verificam apenas invariantes de sinal).
 - Conteúdo do WAV gravado (o teste de host não escreve ficheiros; verifica-se no aparelho).
 - Persistência de projeto e recuperação de crash (Fase 3).
 - Stress de 30/60 minutos, 8 canais, 8 efeitos simultâneos (Fase 6).

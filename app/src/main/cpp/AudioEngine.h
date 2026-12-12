@@ -63,6 +63,12 @@ public:
     static constexpr int kFeedbackFrames = 192000;  // 2 s estéreo @ 48 kHz
     void feedbackPush(const float* interleaved, int frames);
 
+    // Fase 6: sample externo por lane (MP3/WAV descodificado em Kotlin).
+    void loadLaneSample(int lane, const float* data, int frames) {
+        chain_.loadLaneSample(lane, data, frames);
+    }
+    void clearLaneSample(int lane) { chain_.clearLaneSample(lane); }
+
     // Gravação WAV (escrita fora do thread de áudio).
     bool startRecording(const std::string& path, int bitDepth);
     void stopRecording();

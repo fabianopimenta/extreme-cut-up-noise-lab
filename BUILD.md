@@ -45,6 +45,29 @@ O primeiro build descarrega AGP/Kotlin/Compose e clona o Oboe (tag 1.11.2). O AP
 
 ABIs incluídas: `arm64-v8a` e `x86_64` (dispositivos reais e emulador 64-bit). Reduzir ABIs acelera o CI; não adicionar `armeabi-v7a` sem necessidade.
 
+## Compilar o APK de release
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+O release compila o DSP nativo com `-O3 -DNDEBUG` e o APK fica em
+`app/build/outputs/apk/release/app-release.apk`.
+
+Assinatura (variáveis de ambiente, lidas por `app/build.gradle.kts`):
+
+| Variável | Conteúdo |
+|---|---|
+| `KEYSTORE_FILE` | caminho para a keystore |
+| `KEYSTORE_PASSWORD` | password da keystore |
+| `KEY_ALIAS` | alias da chave |
+| `KEY_PASSWORD` | password da chave |
+
+Se alguma faltar, ou o ficheiro não existir, o build usa a debug keystore
+(fallback seguro: `assembleRelease` local não falha, mas o APK não serve para
+distribuição). Nenhuma keystore nem password é versionada; `.gitignore` cobre
+`*.jks` e `*.keystore`.
+
 ## Testes
 
 Testes DSP puros (sem Android/Oboe):
@@ -79,3 +102,11 @@ Recomendado: Android 15+ com 8 GB RAM. Abrir em landscape, baixar o volume antes
 4. Publica o APK e os relatórios de teste como artifacts.
 
 Nenhum segredo é necessário. O workflow falha se o APK não for gerado.
+
+`.github/workflows/release.yml` corre em tags `v*` (ou manualmente):
+
+1. Job `test-dsp`: `ctest` no host Ubuntu; bloqueia o release se falhar.
+2. Job `build-release`: JDK 17, Android SDK 36, NDK 27 e CMake 3.22.1;
+   keystore PKCS12 a partir de `secrets.KEYSTORE_BASE64` (ou efémera, se o
+   segredo não existir); `assembleRelease` com `-O3`.
+3. Publica o APK como artifact e, em tags, anexa-o ao GitHub Release.

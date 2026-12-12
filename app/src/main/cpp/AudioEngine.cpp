@@ -200,6 +200,52 @@ void AudioEngine::closeStreamLocked() {
 }
 
 void AudioEngine::setParam(int id, float value) {
+    // --- Fase 6: parametros por lane (IDs 37-80) ---------------------------
+    if (id >= kParamLaneKillswitch0 && id <= kParamLaneKillswitch3) {
+        chain_.setLaneKillswitch(id - kParamLaneKillswitch0, value > 0.5f);
+        return;
+    }
+    if (id >= kParamLaneClock0 && id <= kParamLaneClock3) {
+        chain_.setLaneClockRunning(id - kParamLaneClock0, value > 0.5f);
+        return;
+    }
+    if (id >= kParamLaneSourceMode0 && id <= kParamLaneSourceMode3) {
+        chain_.setLaneSourceMode(id - kParamLaneSourceMode0, static_cast<int>(value));
+        return;
+    }
+    if (id >= kParamLaneSampleSpeed0 && id <= kParamLaneSampleSpeed3) {
+        chain_.setLaneSampleSpeed(id - kParamLaneSampleSpeed0, value);
+        return;
+    }
+    if (id >= kParamLaneLoopStart0 && id <= kParamLaneLoopStart3) {
+        chain_.setLaneLoopStart(id - kParamLaneLoopStart0, value);
+        return;
+    }
+    if (id >= kParamLaneLoopLength0 && id <= kParamLaneLoopLength3) {
+        chain_.setLaneLoopLength(id - kParamLaneLoopLength0, value);
+        return;
+    }
+    if (id >= kParamLaneRetrigger0 && id <= kParamLaneRetrigger3) {
+        chain_.setLaneRetrigger(id - kParamLaneRetrigger0, value > 0.5f);
+        return;
+    }
+    if (id >= kParamLaneEuclideanSteps0 && id <= kParamLaneEuclideanSteps3) {
+        chain_.setLaneEuclideanSteps(id - kParamLaneEuclideanSteps0, static_cast<int>(value));
+        return;
+    }
+    if (id >= kParamLaneEuclideanEvents0 && id <= kParamLaneEuclideanEvents3) {
+        chain_.setLaneEuclideanEvents(id - kParamLaneEuclideanEvents0, static_cast<int>(value));
+        return;
+    }
+    if (id >= kParamLaneCutoff0 && id <= kParamLaneCutoff3) {
+        chain_.setLaneCutoff(id - kParamLaneCutoff0, value);
+        return;
+    }
+    if (id >= kParamLaneResonance0 && id <= kParamLaneResonance3) {
+        chain_.setLaneResonance(id - kParamLaneResonance0, value);
+        return;
+    }
+
     switch (id) {
         case kParamLane0Active:
             chain_.setLaneActive(0, value > 0.5f);
@@ -299,6 +345,21 @@ void AudioEngine::setParam(int id, float value) {
             break;
         case kParamCutUpProbability:
             chain_.setCutUpProbability(value);
+            break;
+        case kParamGranularSizeMs:
+            chain_.setGrainSizeMs(value);
+            break;
+        case kParamGranularDensity:
+            chain_.setGrainDensity(value);
+            break;
+        case kParamGranularPitchSpread:
+            chain_.setGrainPitchSpread(value);
+            break;
+        case kParamGranularPositionSpray:
+            chain_.setGrainPositionSpray(value);
+            break;
+        case kParamGranularMix:
+            chain_.setGrainMix(value);
             break;
         default:
             break;

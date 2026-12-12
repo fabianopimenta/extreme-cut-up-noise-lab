@@ -48,6 +48,77 @@ enum ParamId : int {
     kParamCutUpProbability = 29,
     kParamHardPanMode = 30,
     kParamInstability = 31,
+
+    // Granular Engine (parâmetros 32-36)
+    kParamGranularSizeMs = 32,
+    kParamGranularDensity = 33,
+    kParamGranularPitchSpread = 34,
+    kParamGranularPositionSpray = 35,
+    kParamGranularMix = 36,
+
+    // --- Fase 6: Killswitch / clock / sampler por lane --------------------
+    // 4 lanes x 11 parametros. Ordem: por parametro, 4 lanes consecutivas.
+    kParamLaneKillswitch0 = 37,
+    kParamLaneKillswitch1 = 38,
+    kParamLaneKillswitch2 = 39,
+    kParamLaneKillswitch3 = 40,
+
+    kParamLaneClock0 = 41,
+    kParamLaneClock1 = 42,
+    kParamLaneClock2 = 43,
+    kParamLaneClock3 = 44,
+
+    kParamLaneSourceMode0 = 45,
+    kParamLaneSourceMode1 = 46,
+    kParamLaneSourceMode2 = 47,
+    kParamLaneSourceMode3 = 48,
+
+    kParamLaneSampleSpeed0 = 49,
+    kParamLaneSampleSpeed1 = 50,
+    kParamLaneSampleSpeed2 = 51,
+    kParamLaneSampleSpeed3 = 52,
+
+    kParamLaneLoopStart0 = 53,
+    kParamLaneLoopStart1 = 54,
+    kParamLaneLoopStart2 = 55,
+    kParamLaneLoopStart3 = 56,
+
+    kParamLaneLoopLength0 = 57,
+    kParamLaneLoopLength1 = 58,
+    kParamLaneLoopLength2 = 59,
+    kParamLaneLoopLength3 = 60,
+
+    kParamLaneRetrigger0 = 61,
+    kParamLaneRetrigger1 = 62,
+    kParamLaneRetrigger2 = 63,
+    kParamLaneRetrigger3 = 64,
+
+    kParamLaneEuclideanSteps0 = 65,
+    kParamLaneEuclideanSteps1 = 66,
+    kParamLaneEuclideanSteps2 = 67,
+    kParamLaneEuclideanSteps3 = 68,
+
+    kParamLaneEuclideanEvents0 = 69,
+    kParamLaneEuclideanEvents1 = 70,
+    kParamLaneEuclideanEvents2 = 71,
+    kParamLaneEuclideanEvents3 = 72,
+
+    kParamLaneCutoff0 = 73,
+    kParamLaneCutoff1 = 74,
+    kParamLaneCutoff2 = 75,
+    kParamLaneCutoff3 = 76,
+
+    kParamLaneResonance0 = 77,
+    kParamLaneResonance1 = 78,
+    kParamLaneResonance2 = 79,
+    kParamLaneResonance3 = 80,
+};
+
+// Modos de fonte por lane (Fase 6).
+enum SourceModeId : int {
+    kSourceNativeSynth = 0,
+    kSourceExternalSample = 1,
+    kSourceHybridMix = 2,
 };
 
 enum FilterModeId : int {
