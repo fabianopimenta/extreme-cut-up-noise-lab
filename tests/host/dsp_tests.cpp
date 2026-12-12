@@ -97,18 +97,28 @@ void testLaneDecorrelation() {
     chain.setMuted(false);
 
     std::vector<float> buffer(kBlock * 2, 0.0f);
-    // Renderizar mais blocos para garantir que os parametros foram aplicados e decorrelacionados
+    // A correlacao do Analyzer mede apenas um bloco (192 amostras, ~4 ms).
+    // Com Lane 1 (grave de 60 Hz) e Lane 2 (sub de 35 Hz), 4 ms nao chegam
+    // para medir decorrelacao: o valor oscila com a fase relativa. Acumula
+    // ~400 ms de audio e calcula a correlacao normalizada aqui.
+    double sumLR = 0.0;
+    double sumL2 = 0.0;
+    double sumR2 = 0.0;
     for (int block = 0; block < 100; ++block) {
         chain.render(buffer.data(), kBlock, 2);
+        for (int frame = 0; frame < kBlock; ++frame) {
+            const double l = static_cast<double>(buffer[frame * 2]);
+            const double r = static_cast<double>(buffer[frame * 2 + 1]);
+            sumLR += l * r;
+            sumL2 += l * l;
+            sumR2 += r * r;
+        }
     }
-    // Os canais devem ser decorrelacionados (correlation <= 0.2)
-    if (std::fabs(chain.correlation()) > 0.2f) {
-        std::printf("DEBUG: Lane correlation failed: %.6f\n", static_cast<double>(chain.correlation()));
+    const double denom = std::sqrt(sumL2 * sumR2);
+    const float corr = denom > 1.0e-9 ? static_cast<float>(sumLR / denom) : 0.0f;
+    if (std::fabs(corr) > 0.2f) {
+        std::printf("DEBUG: Lane correlation failed: %.6f\n", static_cast<double>(corr));
     }
-    float corr = chain.correlation();
-#ifdef DEBUG
-    printf("DEBUG: correlation = %.6f\n", static_cast<double>(corr));
-#endif
     checkNear(corr, 0.0f, 0.2f, "Lane decorrelation", __LINE__);
     
     if (chain.rms(0) <= 0.05f) {
