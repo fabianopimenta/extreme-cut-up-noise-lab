@@ -72,6 +72,11 @@ void testAllLanesSilent() {
 void testLaneDecorrelation() {
     ecunl::SignalChain chain;
     chain.prepare(kSampleRate);
+    // Isolamento: a Fase 6 arranca com as 4 lanes ativas. Este teste compara
+    // apenas Lane 1 (L) vs Lane 2 (R), por isso as outras duas sao desligadas.
+    for (int i = 0; i < 4; ++i) {
+        chain.setLaneActive(i, false);
+    }
     // Lane 1 ativa no canal L, Lane 2 ativa no canal R
     chain.setLaneActive(1, true);
     chain.setLanePanRoute(1, 0); // L
