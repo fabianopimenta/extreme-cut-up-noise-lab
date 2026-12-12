@@ -224,4 +224,39 @@ Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeRecordingError(JNIEnv* e
     return env->NewStringUTF(message.c_str());
 }
 
+JNIEXPORT void JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeLoadLaneSample(JNIEnv* env, jobject,
+                                                                      jlong handle, jint lane,
+                                                                      jfloatArray pcm,
+                                                                      jint frames) {
+    auto* engine = fromHandle(handle);
+    if (engine == nullptr || pcm == nullptr || frames <= 0) {
+        return;
+    }
+    const jsize length = env->GetArrayLength(pcm);
+    jint count = frames < length ? frames : length;
+    if (count <= 0) {
+        return;
+    }
+    jfloat* data = env->GetFloatArrayElements(pcm, nullptr);
+    if (data == nullptr) {
+        return;
+    }
+    // loadLaneSample() faz o handshake sampleLoading: publica true, drena a
+    // thread de audio (15 ms), copia e volta a publicar false. Chamar sempre
+    // fora da thread de audio (Dispatchers.IO).
+    engine->loadLaneSample(static_cast<int>(lane), data, static_cast<int>(count));
+    // JNI_ABORT: o Kotlin mantem a sua copia, nao precisamos de escrever de volta.
+    env->ReleaseFloatArrayElements(pcm, data, JNI_ABORT);
+}
+
+JNIEXPORT void JNICALL
+Java_com_extremecutupnoise_lab_audio_NativeEngine_nativeClearLaneSample(JNIEnv*, jobject,
+                                                                       jlong handle, jint lane) {
+    auto* engine = fromHandle(handle);
+    if (engine != nullptr) {
+        engine->clearLaneSample(static_cast<int>(lane));
+    }
+}
+
 }  // extern "C"

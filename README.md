@@ -2,26 +2,34 @@
 
 Instrumento virtual autónomo de **Cut-up Harsh Noise** para Android. Não é uma coleção de efeitos: é um motor de síntese, processamento, fragmentação e composição, offline, com DSP nativo em C++ e interface em Kotlin/Compose.
 
-**Estado atual: Fase 2 — motor sonoro.** O motor de áudio abre, sintetiza noise e subgrave, processa-os com distorção e filtro/formantes, limita a saída, grava WAV e fecha com fade. O cut-up ainda **não** existe e não está simulado.
+**Estado atual: Fase 6 — 4-Lane Cut-Up Harsh Noise + Sampler MP3/WAV.** Cada lane arranca ativa e só o **Killswitch** manual a silencia; o áudio flui continuamente até o utilizador o cortar. O motor aceita samples externos por lane (MP3/WAV/OGG/FLAC descodificados para mono 48 kHz), com speed/reverse, micro-loops, retrigger euclidiano e mistura SYNTH/SAMPLE/MIX. A UI mobile organiza-se num deck tátil 2×2 com inspector de canal.
 
 | Item | Estado |
 |---|---|
 | Motor Oboe/AAudio, 48 kHz, float32 estéreo | implementado |
-| Noise Plethora (branco/rosa/castanho, densidade) | implementado |
-| Extreme Bass (30–150 Hz, FM, harmónicos) | implementado |
-| Distorção de seis modelos | implementado |
-| Filtro SVF + banco de formantes | implementado |
-| Pan por fonte, limiter brickwall + ceiling | implementado |
-| Analisador de 12 bandas, correlação e transientes | implementado |
+| 4 lanes híbridas (Synth nativo + sample MP3/WAV) | implementado |
+| Killswitch individual por lane + clock por lane | implementado |
+| Sampler por lane: speed ±2.0x, reverse, loop start/length, retrigger | implementado |
+| Timbre por lane (feedback, piezo, sub-massa, circuit bend) | implementado |
+| Sequenciador euclidiano com rising edge por lane | implementado |
+| Hard pan L/R/Alternate sincronizado ao sequenciador | implementado |
+| Granular Engine 8 vozes, envelope retangular (fade 5 samples) | implementado |
+| Clipper assimétrico + limiter brickwall −1 dBFS | implementado |
+| UI mobile: deck tátil 2×2 + inspector inferior | implementado |
 | Gravação WAV 16/24/float | implementado |
-| Testes DSP no host (25 verificações) | implementado |
-| Teste unitário Kotlin | implementado |
-| Cut-up engine / timeline | Fase 3 |
-| Sampler 8 canais, granular, glitch, sequenciador | Fase 4 |
-| Matriz de feedback | Fase 4 |
-| Seis modos artísticos | Fase 5 |
-| Validação da Fase 2 em dispositivo físico | pendente |
-| CI GitHub Actions | verde: testes DSP + APK como artifact |
+| Testes DSP no host (killswitch, sampler reverse, silêncio) | implementado |
+| Validação em dispositivo físico | pendente |
+| CI GitHub Actions | testes DSP + APK como artifact |
+
+## Fase 6 — o que mudou
+
+- **Zero silêncio automático:** removido o vacuum gate do barramento master. O som de cada lane só para no killswitch manual.
+- **Killswitch por lane:** corte seco para `0.0f` após a distorção/filtro/feedback e antes da soma; as outras lanes continuam.
+- **Clock por lane:** pausar o sequenciador mantém o drone; o hard pan e o granular deixam de receber rising edges dessa lane.
+- **Sampler por lane:** buffer mono pré-alocado de 720 000 frames (15 s @ 48 kHz), interpolação linear, speed −2.0x…+2.0x, reverse, loop start/length (micro-loops ≥ 0.005), retrigger na rising edge.
+- **Timbre especializado:** Lane 0 feedback curto saturado, Lane 1 crackle + ring mod, Lane 2 sub-massa com envelope de pitch 400→35 Hz, Lane 3 redução de taxa modulada por S&H.
+- **Granular:** envelope retangular com fade linear de 5 samples (~0.1 ms).
+- **Saída:** clipper assimétrico (−0.92/+0.95) seguido de limiter brickwall −1 dBFS em L e R.
 
 ## O que a Fase 2 prova
 

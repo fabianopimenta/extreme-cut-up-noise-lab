@@ -97,6 +97,16 @@ class NativeEngine : AutoCloseable {
         if (handle == 0L) "" else nativeRecordingError(handle) ?: ""
     }
 
+    fun loadLaneSample(laneIndex: Int, pcm: FloatArray, numFrames: Int) {
+        val current = synchronized(lock) { handle }
+        if (current != 0L) nativeLoadLaneSample(current, laneIndex, pcm, numFrames)
+    }
+
+    fun clearLaneSample(laneIndex: Int) {
+        val current = synchronized(lock) { handle }
+        if (current != 0L) nativeClearLaneSample(current, laneIndex)
+    }
+
     override fun close() = synchronized(lock) {
         if (handle != 0L) {
             nativeStop(handle)
@@ -133,6 +143,8 @@ class NativeEngine : AutoCloseable {
     private external fun nativeDroppedFrames(handle: Long): Long
     private external fun nativeRecordingPath(handle: Long): String?
     private external fun nativeRecordingError(handle: Long): String?
+    private external fun nativeLoadLaneSample(handle: Long, lane: Int, pcm: FloatArray, frames: Int)
+    private external fun nativeClearLaneSample(handle: Long, lane: Int)
 
     companion object {
         // --- Parâmetros master (IDs 0-2, canônicos em Params.h) ---
@@ -173,12 +185,46 @@ class NativeEngine : AutoCloseable {
         const val PARAM_LANE3_SILENCE_RATIO = 25
         const val PARAM_LANE3_LEVEL = 26
 
+        // Arrays por lane para os parametros originais (IDs 3-26).
+        val PARAM_LANE_ACTIVE = intArrayOf(3, 9, 15, 21)
+        val PARAM_LANE_PAN_ROUTE = intArrayOf(4, 10, 16, 22)
+        val PARAM_LANE_DESTRUCTION = intArrayOf(5, 11, 17, 23)
+        val PARAM_LANE_CUT_RATE = intArrayOf(6, 12, 18, 24)
+        val PARAM_LANE_SILENCE_RATIO = intArrayOf(7, 13, 19, 25)
+        val PARAM_LANE_LEVEL = intArrayOf(8, 14, 20, 26)
+
         // Cut-Up / Hard Pan / Instability (IDs 27-31)
         const val PARAM_CUT_UP_ENABLED = 27
         const val PARAM_CUT_UP_DENSITY = 28
         const val PARAM_CUT_UP_PROBABILITY = 29
         const val PARAM_HARD_PAN_MODE = 30
         const val PARAM_INSTABILITY = 31
+
+        // Granular Engine (IDs 32-36)
+        const val PARAM_GRANULAR_SIZE_MS = 32
+        const val PARAM_GRANULAR_DENSITY = 33
+        const val PARAM_GRANULAR_PITCH_SPREAD = 34
+        const val PARAM_GRANULAR_POSITION_SPRAY = 35
+
+        const val PARAM_GRANULAR_MIX = 36
+
+        // --- Fase 6: killswitch / clock / sampler por lane (IDs 37-80) ---
+        val PARAM_LANE_KILLSWITCH = intArrayOf(37, 38, 39, 40)
+        val PARAM_LANE_CLOCK = intArrayOf(41, 42, 43, 44)
+        val PARAM_LANE_SOURCE_MODE = intArrayOf(45, 46, 47, 48)
+        val PARAM_LANE_SAMPLE_SPEED = intArrayOf(49, 50, 51, 52)
+        val PARAM_LANE_LOOP_START = intArrayOf(53, 54, 55, 56)
+        val PARAM_LANE_LOOP_LENGTH = intArrayOf(57, 58, 59, 60)
+        val PARAM_LANE_RETRIGGER = intArrayOf(61, 62, 63, 64)
+        val PARAM_LANE_EUCLIDEAN_STEPS = intArrayOf(65, 66, 67, 68)
+        val PARAM_LANE_EUCLIDEAN_EVENTS = intArrayOf(69, 70, 71, 72)
+        val PARAM_LANE_CUTOFF = intArrayOf(73, 74, 75, 76)
+        val PARAM_LANE_RESONANCE = intArrayOf(77, 78, 79, 80)
+
+        // Fonte por lane (Fase 6)
+        const val SOURCE_SYNTH = 0
+        const val SOURCE_SAMPLE = 1
+        const val SOURCE_MIX = 2
 
         const val NOISE_WHITE = 0
         const val NOISE_PINK = 1

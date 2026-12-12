@@ -1,8 +1,25 @@
+import java.io.File
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Assinatura de release: lida do ambiente do CI (KEYSTORE_FILE,
+// KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Se alguma variavel faltar ou o
+// ficheiro nao existir, o build de release usa a debug keystore para nao
+// falhar em builds locais.
+val releaseKeystorePath: String? = System.getenv("KEYSTORE_FILE")
+val releaseKeystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = System.getenv("KEY_ALIAS")
+val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD")
+val hasReleaseKeystore: Boolean =
+    !releaseKeystorePath.isNullOrBlank() &&
+        File(releaseKeystorePath).isFile &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.extremecutupnoise.lab"
@@ -46,13 +63,38 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = File(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
-        release {
+        getByName("release") {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Sem segredos no CI, cai para a debug keystore (build local nao
+            // quebra); com segredos, assina a serio.
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+            // Otimizacao maxima do DSP nativo no release (o debug fica em -O0).
+            externalNativeBuild {
+                cmake {
+                    cppFlags += listOf("-O3")
+                    arguments += listOf("-DCMAKE_BUILD_TYPE=Release")
+                }
+            }
         }
     }
 

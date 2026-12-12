@@ -14,6 +14,19 @@ captures/
 # Native
 app/src/main/cpp/third_party/
 build-host/
+build-host*/
+build-cmake/
+build-msys/
+
+# Segredos / scripts locais
+ci_check.ps1
+*.ps1
+findstr
+*.jks
+*.keystore
+
+# Relatorios gerados (historico, nao especificacao)
+GEMINI_ANALYSIS_REPORT*
 
 # OS
 .DS_Store

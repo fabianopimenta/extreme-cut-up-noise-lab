@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
+#include <vector>
 
 #include "Analyzer.h"
 #include "CutUpEngine.h"
@@ -8,14 +10,16 @@
 #include "DspMath.h"
 #include "ExtremeBass.h"
 #include "Filters.h"
+#include "GranularEngine.h"
 #include "Limiter.h"
 #include "NoisePlethora.h"
+#include "Params.h"
 #include "SmoothedValue.h"
 
 namespace ecunl {
 
-// Filtro Butterworth 2ª ordem passa-alta. Duas instâncias em cascata =
-// 4ª ordem (~24 dB/oct), fixo em 30 Hz na saída final.
+// Filtro Butterworth 2 ordem passa-alta. Duas instancias em cascata =
+// 4 ordem (~24 dB/oct), fixo em 30 Hz na saida final.
 struct BiquadHPF {
     void prepare(double sampleRate, float cutoffHz) {
         sampleRate_ = sampleRate > 0.0 ? sampleRate : 48000.0;
@@ -70,7 +74,7 @@ private:
     float x1_ = 0.0f, x2_ = 0.0f, y1_ = 0.0f, y2_ = 0.0f;
 };
 
-// Sample & Hold LFO caótico para Wow & Flutter.
+// Sample & Hold LFO caotico para Wow & Flutter.
 // A cada `holdSamples` sorteia um novo valor em [-1, 1] e interpola linearmente.
 struct SAndH {
     void prepare(double sampleRate) {
@@ -86,9 +90,9 @@ struct SAndH {
         if (--counter_ <= 0) {
             counter_ = holdSamples_;
             target_ = nextFloat();
+            step_ = (target_ - current_) / static_cast<float>(holdSamples_);
         }
-        const float step = (target_ - current_) / static_cast<float>(holdSamples_);
-        current_ += step;
+        current_ += step_;
         return current_;
     }
 
@@ -96,6 +100,7 @@ struct SAndH {
         state_ = seed == 0u ? 0xEAB12345u : seed;
         current_ = 0.0f;
         target_ = 0.0f;
+        step_ = 0.0f;
         counter_ = 0;
     }
 
@@ -108,16 +113,19 @@ struct SAndH {
         return (rnd + 1.0f) * 0.5f - 0.5f;
     }
 
+    float current() const { return current_; }
+
 private:
     double sampleRate_ = 48000.0;
     int holdSamples_ = 2400;
     int counter_ = 0;
     float current_ = 0.0f;
     float target_ = 0.0f;
+    float step_ = 0.0f;
     uint32_t state_ = 0xEAB12345u;
 };
 
-// Grafo de áudio da Fase 3 — Dual-Mono Assimétrico com Cut-Up Engine.
+// Grafo de audio da Fase 3 - Dual-Mono Assimetrico com Cut-Up Engine.
 //
 //   Noise L  --\
 //   Bass L    --+--> [DC offset + Dist 1] --> [SVF BP Q-extremo] --> [Dist 2 / Wavefolder]
@@ -126,8 +134,8 @@ private:
 //                                                                                     --> [Hard Pan Router]
 //                                                                                     --> [HPF 30 Hz] --> [Limiter L / Limiter R]
 //
-// Todos os setters são baratos e podem ser chamados de qualquer thread; só
-// render() corre no thread de áudio.
+// Todos os setters sao baratos e podem ser chamados de qualquer thread; so
+// render() corre no thread de audio.
 class SignalChain {
 public:
     enum FilterMode {
@@ -138,65 +146,90 @@ public:
         kBypass = 4,
     };
 
-    // Modo de roteamento estéreo (Hard Panning).
+    // Modo de roteamento estereo (Hard Panning).
     enum HardPanMode {
-        kHardPanDualMono = 0,   // L e R independentes simultâneos (descorrelacionados)
+        kHardPanDualMono = 0,   // L e R independentes simultaneos (descorrelacionados)
         kHardPanAlternate = 1,  // cada burst do Cut-Up dispara 100 % L ou 100 % R
-        kHardPanInvert = 2,     // inversão de fase L/R (correlação → -1.0)
+        kHardPanInvert = 2,     // inversao de fase L/R (correlacao ~ -1.0)
     };
 
     void prepare(double sampleRate);
     void reset();
 
-    // --- Ruído (parâmetros 0-2) -------------------------------------------
+    // --- Ruido (parametros 0-2) -------------------------------------------
     void setNoiseLevel(float level);
     void setNoiseColor(int color);
     void setNoiseDensity(float density);
 
-    // --- Graves (parâmetros 3-6) ------------------------------------------
+    // --- Graves (parametros 3-6) ------------------------------------------
     void setBassHz(float hz);
     void setBassLevel(float level);
     void setBassFm(float amount);
     void setBassHarmonics(float amount);
 
-    // --- Distorção (parâmetros 7-9) ---------------------------------------
+    // --- Distorcao (parametros 7-9) ---------------------------------------
     void setDistortionType(int type);
     void setDistortionDrive(float drive);
     void setDistortionMix(float mix);
 
-    // --- Filtro / Formantes (parâmetros 10-13) ----------------------------
+    // --- Filtro / Formantes (parametros 10-13) ----------------------------
     void setFilterMode(int mode);
     void setFilterCutoff(float hz);
     void setFilterResonance(float q);
     void setFormantMorph(float morph);
 
-    // --- Pan legado (parâmetros 14-15) ------------------------------------
+    // --- Pan legado (parametros 14-15) ------------------------------------
     void setPanNoise(float pan);
     void setPanBass(float pan);
 
-    // --- Master / Ceiling (parâmetros 16-17) ------------------------------
+    // --- Master / Ceiling (parametros 16-17) ------------------------------
     void setMasterGainDb(float db);
     void setCeilingDb(float db);
 
-    // --- Feedback (parâmetro 18) ------------------------------------------
+    // --- Feedback (parametro 18) ------------------------------------------
     void setFeedbackGain(float gain);
 
-    // --- Cut-Up (parâmetros 19-21) ----------------------------------------
+    // --- Cut-Up (parametros 19-21) ----------------------------------------
     void setCutUpEnabled(bool enabled);
     void setCutUpDensity(float density);
     void setCutUpProbability(float probability);
 
-    // --- Hard Pan / Instability (parâmetros 22-23) ------------------------
+    // --- Hard Pan / Instability (parametros 22-23) ------------------------
     void setHardPanMode(int mode);
     void setInstability(float amount);
 
-    // --- Lane params (parâmetros 3-26, 6 por lane × 4 lanes) --------------
+    // --- Lane params (parametros 3-26, 6 por lane x 4 lanes) --------------
     void setLaneActive(int lane, bool active);
     void setLanePanRoute(int lane, int route);
     void setLaneDestruction(int lane, float value);
     void setLaneCutRate(int lane, float value);
     void setLaneSilenceRatio(int lane, float value);
     void setLaneLevel(int lane, float value);
+
+    // --- Fase 6: killswitch, clock, sampler e timbre por lane ---------------
+    void setLaneKillswitch(int lane, bool on);
+    void setLaneClockRunning(int lane, bool on);
+    void setLaneSourceMode(int lane, int mode);
+    void setLaneSampleSpeed(int lane, float speed);
+    void setLaneLoopStart(int lane, float norm);
+    void setLaneLoopLength(int lane, float norm);
+    void setLaneRetrigger(int lane, bool on);
+    void setLaneEuclideanSteps(int lane, int steps);
+    void setLaneEuclideanEvents(int lane, int events);
+    void setLaneCutoff(int lane, float hz);
+    void setLaneResonance(int lane, float q);
+
+    // Copia PCM mono para o buffer pre-alocado da lane. Chamado fora do
+    // thread de audio: zera validFrames, copia e republica com release.
+    void loadLaneSample(int lane, const float* data, int frames);
+    void clearLaneSample(int lane);
+
+    // --- Granular Engine (parametros 32-36) ---------------------------------
+    void setGrainSizeMs(float ms);
+    void setGrainDensity(float density);
+    void setGrainPitchSpread(float semitones);
+    void setGrainPositionSpray(float spray);
+    void setGrainMix(float mix);
 
     // Fade de transporte: rampa linear de 150 ms.
     void setRunning(bool running);
@@ -205,7 +238,7 @@ public:
     // Silencia com a mesma rampa do transporte (sem clique).
     void setMuted(bool muted);
 
-    // Silêncio imediato para o panic.
+    // Silencio imediato para o panic.
     void panic();
 
     void render(float* interleaved, int frames, int channels);
@@ -222,14 +255,89 @@ public:
     float feedbackGain() const { return feedbackGain_; }
 
 private:
+    struct Lane;
+
     void updateFilterCoefficients();
-    void applyHardPan(float& left, float& right);
+    void applyHardPan(float& left, float& right, bool euclideanActive = false);
     static float dbToGain(float db);
+
+    // Fase 6: geracao de fonte e leitura de amostra por lane.
+    // `shValue` e `destruction` vem do snapshot por bloco (sem atomics no loop).
+    float renderLaneSource(int laneIndex, Lane& lane, bool euclideanEdge, float shValue,
+                           float destruction);
+    float readLaneSample(Lane& lane, int valid, bool retriggerEdge);
 
     double sampleRate_ = 48000.0;
 
+public:
+    // Secuencer euclidiano (Fase 5): zero alocacoes, bitmask ate 32 passos.
+    // Cada lane tem seu proprio configuracao de passos/eventos e clock independente.
+    struct Euclidean {
+        int steps = 8;
+        int events = 3;
+        int position = 0;
+        uint32_t mask = 0;
+
+        // Clock musical: amostras por etapa completa do padrao
+        double sampleCounter = 0.0;
+        double samplesPerStep = 6000.0; // Default: 8 Hz @ 48kHz (semicolcheias a 120 BPM)
+
+        Euclidean(int s = 8, int e = 3, int initialOffset = 0) {
+            configure(s, e, initialOffset);
+        }
+
+        void setClockRate(double sampleRate, double stepHz) {
+            if (sampleRate > 0.0 && stepHz > 0.0) {
+                samplesPerStep = sampleRate / stepHz;
+            }
+        }
+
+        void reset() {
+            position = 0;
+            sampleCounter = 0.0;
+        }
+
+        // Configurar padrao: steps (1-32), events (0-steps), initialOffset (0=pro-pisca)
+        void configure(int s, int e, int initialOffset = 0) {
+            steps = (s < 1) ? 1 : (s > 32 ? 32 : s);
+            events = (e < 0) ? 0 : (e > steps ? steps : e);
+            position = ((initialOffset % steps) + steps) % steps;
+            mask = 0;
+
+            if (events == 0) return;
+
+            // Distribuicao euclidiana exata (Bjorklund) em O(steps) sem alocacao
+            // Inicia bucket em steps - events para gerar o padrao classico [1,0,0,1,0,0,1,0] (Tresillo)
+            int bucket = steps - events;
+            for (int i = 0; i < steps; ++i) {
+                bucket += events;
+                if (bucket >= steps) {
+                    bucket -= steps;
+                    mask |= (1u << i);
+                }
+            }
+        }
+
+        // Avanca o clock por sample (chamar uma vez por frame no loop de render)
+        bool tick() {
+            bool active = (mask & (1u << position)) != 0;
+            sampleCounter += 1.0;
+            if (sampleCounter >= samplesPerStep) {
+                sampleCounter -= samplesPerStep;
+                position = (position + 1) % steps;
+            }
+            return active;
+        }
+    };
+
+private:
     // Estrutura de Lane (4 lanes independentes).
     struct Lane {
+        // Tamanho maximo do buffer de amostra: 15 s mono @ 48 kHz.
+        static constexpr int kMaxSampleFrames = 720000;
+        // Tamanho do delay de feedback interno (no-input) da Lane 0.
+        static constexpr int kFeedbackMax = 64;
+
         NoisePlethora noise;
         ExtremeBass bass;
         Distortion distortion[2];
@@ -237,27 +345,81 @@ private:
         FormantBank formant[2];
         CutUpEngine cutup;
         Limiter limiter[2];
-        
-        bool active = false;
-        int panRoute = 0; // 0=L, 1=R, 2=L<->R
-        float level = 0.5f;
 
-        // Destruição (drive de distorção), taxa de corte (densidade do cut-up)
-        // e silêncio (probabilidade de silêncio do cut-up).
-        float destruction = 0.3f;
-        float cutRate = 0.5f;
-        float silenceRatio = 0.3f;
+        // --- Parametros de estado (escritos fora do thread de audio) ---------
+        // Todos atomicos: os setters correm na thread JNI/UI enquanto render()
+        // os le. O snapshot por bloco evita leituras repetidas no loop quente.
+        std::atomic<bool> active{false};
+        std::atomic<int> panRoute{0}; // 0=L, 1=R, 2=L<->R alternado por rising edge
+        std::atomic<float> level{0.5f};
 
-        // Cor do ruído por lane (kWhite/kPink/kBrown).
-        int noiseColor = NoisePlethora::kWhite;
+        std::atomic<float> destruction{0.3f};
+        std::atomic<float> cutRate{0.5f};
+        std::atomic<float> silenceRatio{0.3f};
+
+        std::atomic<int> noiseColor{NoisePlethora::kWhite};
+
+        // Sequenciador euclidiano (Fase 5/6) - padroes ritmicos por lane.
+        Euclidean euclidean;
+        bool euclideanPrev = false; // deteccao de rising edge
+
+        // LFO Sample & Hold persistente por lane (Wow/Flutter). O estado vive
+        // aqui e nunca e reiniciado por bloco; so prepare()/reset() o tocam.
+        SAndH shLfo;
+
+        // --- Fase 6: killswitch / clock / sampler ----------------------------
+        std::atomic<bool> killswitch{false};
+        std::atomic<bool> clockRunning{true};
+        std::atomic<int> sourceMode{kSourceNativeSynth};
+        std::atomic<float> sampleSpeed{1.0f};
+        std::atomic<float> loopStartNorm{0.0f};
+        std::atomic<float> loopLengthNorm{1.0f};
+        std::atomic<bool> retriggerOnEuclidean{false};
+        std::atomic<float> cutoffHz{2000.0f};
+        std::atomic<float> resonance{0.707f};
+
+        // Buffer PCM mono pre-alocado em prepare(). Nunca alocado em render().
+        std::vector<float> sampleBuffer;
+        std::atomic<int> validFrames{0};
+
+        // Handshake de carga: true enquanto o buffer esta a ser copiado.
+        // readLaneSample() devolve 0.0f imediatamente neste estado.
+        std::atomic<bool> sampleLoading{false};
+
+        // --- Estado exclusivo do thread de audio -----------------------------
+        std::atomic<double> sampleReadPos{0.0};
+
+        // Pulso do Cut-Up (usado apenas para alternancia/retrigger; nunca
+        // para silenciar o barramento).
+        bool cutupPrev = true;
+
+        // Feedback curto (Lane 0 no-input feedback).
+        float feedbackBuffer[kFeedbackMax] = {};
+        int feedbackWrite = 0;
+        float feedbackState = 0.0f;
+
+        // Pan alternado por lane (panRoute == 2).
+        bool altLeft = true;
+
+        // Envelope de pitch do grave (Lane 2).
+        int bassEnvSamples = 0;
+
+        // Reducao de taxa (Lane 3) e ring modulator (Lane 1/3).
+        float sampleHold = 0.0f;
+        int sampleHoldCounter = 0;
+        double ringPhase = 0.0;
     };
     Lane lanes_[4];
 
     Analyzer analyzer_;
 
-    // Limiters brickwall independentes L e R na saída master.
+    // Limiters brickwall independentes L e R na saida master.
     Limiter limiterL_;
     Limiter limiterR_;
+    // Ultimo ceiling efetivo aplicado aos limiters (thread de audio).
+    // Evita chamar setCeilingDb() em todos os blocos.
+    float lastCeilingDb_ = 100.0f;
+    GranularEngine granular_;
 
     // Smoothers (apenas para ganhos de transporte, nunca para gates de corte).
     SmoothedValue noiseLevel_;
@@ -269,11 +431,11 @@ private:
     std::atomic<float> fadeTarget_{0.0f};
     std::atomic<float> fadeGain_{0.0f};
 
-    // Fase de alternância L/R para kHardPanAlternate.
+    // Fase de alternancia L/R para kHardPanAlternate.
     bool hardPanAltOnLeft_ = true;
     int hardPanAltCounter_ = 0;
 
-    // Parâmetros pendentes (ativados no próximo bloco de áudio).
+    // Parametros pendentes (ativados no proximo bloco de audio).
     std::atomic<float> pendingNoiseLevel_{0.25f};
     std::atomic<int> pendingNoiseColor_{NoisePlethora::kWhite};
     std::atomic<float> pendingNoiseDensity_{1.0f};
@@ -306,6 +468,11 @@ private:
 
     std::atomic<int> pendingHardPanMode_{kHardPanDualMono};
     std::atomic<float> pendingInstability_{0.0f};
+
+    // Fase 6: configuracao euclidiana pendente por lane (escrita fora do
+    // thread de audio; aplicada no inicio de render() apenas quando muda).
+    std::atomic<int> pendingLaneSteps_[4];
+    std::atomic<int> pendingLaneEvents_[4];
 
     std::atomic<bool> hardMuted_{true};
 

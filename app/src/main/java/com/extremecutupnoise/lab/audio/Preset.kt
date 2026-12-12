@@ -24,6 +24,10 @@ package com.extremecutupnoise.lab.audio
  */
 
 data class Preset(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+
     // Master params (IDs 0–2)
     val masterDb: Float = -12f,
     val ceilingDb: Float = -1f,
@@ -68,6 +72,13 @@ data class Preset(
     val cutUpEnabled: Boolean = false,
     val cutUpDensity: Float = 0.5f,
     val cutUpProbability: Float = 0.5f,
+
+    // Granular Engine
+    val granularSizeMs: Float = 80f,
+    val granularDensity: Float = 12f,
+    val granularPitchSpread: Float = 0.2f,
+    val granularPositionSpray: Float = 0.3f,
+    val granularMix: Float = 0f,
 ) {
     /** Aplica este preset ao motor via controlador. */
     fun apply(controller: AudioController) {
@@ -111,6 +122,13 @@ data class Preset(
         controller.setCutUpEnabled(cutUpEnabled)
         controller.setCutUpDensity(cutUpDensity)
         controller.setCutUpProbability(cutUpProbability)
+
+        // Granular Engine
+        controller.setGrainSizeMs(granularSizeMs)
+        controller.setGrainDensity(granularDensity)
+        controller.setGrainPitchSpread(granularPitchSpread)
+        controller.setGrainPositionSpray(granularPositionSpray)
+        controller.setGrainMix(granularMix)
     }
 }
 

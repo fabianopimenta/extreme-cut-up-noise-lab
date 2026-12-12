@@ -4,26 +4,36 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Environment
 import android.view.MotionEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.coerceIn
 
 /**
  * Estado de uma única lane (canal) de Cut-Up.
  * Cada lane é 100% independente: PRNG, filtros, distorção, clock de corte próprio.
+ * Na Fase 6 todas as lanes arrancam ativas e só o killswitch manual as silencia.
  */
 data class LaneState(
-    /** O usuário está "segurando" (toque longo) ou "travado aberto" (toque rápido) */
-    val active: Boolean = false,
-    /** Roteamento: 0 = L, 1 = R, 2 = L↔R (inversão brusca a cada corte) */
+    /** Lane audível. Arranca ligada: não há silêncio automático. */
+    val active: Boolean = true,
+    /** Killswitch manual: corte seco imediato da lane (0.0f), sem fade. */
+    val killswitch: Boolean = false,
+    /** Sequenciador euclidiano a correr. Pausado mantém o drone contínuo. */
+    val clockRunning: Boolean = true,
+    /** Roteamento: 0 = L, 1 = R, 2 = L↔R (inversão brusca a cada rising edge) */
     val panRoute: Int = 0,
     /** Destruição não-linear: drive + ressonância/caos (0..1) */
     val destruction: Float = 0.3f,
@@ -33,6 +43,25 @@ data class LaneState(
     val silenceRatio: Float = 0.3f,
     /** Ganho da lane (0..1) */
     val level: Float = 0.6f,
+
+    // --- Fase 6: fonte externa e timbre -----------------------------------
+    /** 0 = SYNTH nativo, 1 = SAMPLE externo, 2 = MIX (50/50) */
+    val sourceMode: Int = NativeEngine.SOURCE_SYNTH,
+    /** -2.0x a +2.0x. Negativo lê de trás para a frente. */
+    val sampleSpeed: Float = 1f,
+    /** Início do loop normalizado (0.0 a 0.99) */
+    val loopStart: Float = 0f,
+    /** Duração do loop normalizada (0.005 a 1.0; micro-loops < 20 ms) */
+    val loopLength: Float = 1f,
+    /** Reinicia a leitura no início do loop a cada rising edge euclidiano */
+    val retrigger: Boolean = false,
+    val euclideanSteps: Int = 8,
+    val euclideanEvents: Int = 3,
+    val cutoffHz: Float = 2000f,
+    val resonance: Float = 0.707f,
+    /** Nome do ficheiro carregado, ou "NATIVO". */
+    val sampleName: String = "NATIVO",
+    val sampleLoaded: Boolean = false,
 )
 
 data class EngineUiState(
@@ -41,7 +70,7 @@ data class EngineUiState(
 
     // Master
     val masterDb: Float = -12f,
-    val ceilingDb: Float = -0.3f,
+    val ceilingDb: Float = -1f,
     val feedbackGain: Float = 0f,
 
     // 4 Lanes independentes
@@ -52,6 +81,14 @@ data class EngineUiState(
     val cutUpDensity: Float = 0.5f,
     val cutUpProbability: Float = 0.5f,
     val hardPanMode: Int = 0, // 0=Dual Mono, 1=Alternate, 2=Invert
+
+    // Granular Engine
+    val instability: Float = 0f,
+    val granularSizeMs: Float = 80f,
+    val granularDensity: Float = 12f,
+    val granularPitchSpread: Float = 0.2f,
+    val granularPositionSpray: Float = 0.3f,
+    val granularMix: Float = 0f,
 
     // Meters
     val rmsL: Float = 0f,
@@ -131,6 +168,11 @@ class AudioController(context: Context) : AutoCloseable {
 
     private var focusRequest: AudioFocusRequest? = null
     private var closed = false
+    private val sampleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    companion object {
+        const val MAX_SAMPLE_FRAMES = 720000
+    }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -282,6 +324,33 @@ class AudioController(context: Context) : AutoCloseable {
         _state.update { it.copy(instability = value.coerceIn(0f, 1f)) }
     }
 
+    // --- Granular Controls --------------------------------------------------
+
+    fun setGrainSizeMs(value: Float) {
+        engine.setParam(NativeEngine.PARAM_GRANULAR_SIZE_MS, value)
+        _state.update { it.copy(granularSizeMs = value.coerceIn(10f, 500f)) }
+    }
+
+    fun setGrainDensity(value: Float) {
+        engine.setParam(NativeEngine.PARAM_GRANULAR_DENSITY, value)
+        _state.update { it.copy(granularDensity = value.coerceIn(1f, 40f)) }
+    }
+
+    fun setGrainPitchSpread(value: Float) {
+        engine.setParam(NativeEngine.PARAM_GRANULAR_PITCH_SPREAD, value)
+        _state.update { it.copy(granularPitchSpread = value.coerceIn(0f, 2f)) }
+    }
+
+    fun setGrainPositionSpray(value: Float) {
+        engine.setParam(NativeEngine.PARAM_GRANULAR_POSITION_SPRAY, value)
+        _state.update { it.copy(granularPositionSpray = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setGrainMix(value: Float) {
+        engine.setParam(NativeEngine.PARAM_GRANULAR_MIX, value)
+        _state.update { it.copy(granularMix = value.coerceIn(0f, 1f)) }
+    }
+
     // --- Lane Controls ----------------------------------------------------
 
     /** Define todos os parâmetros de uma lane e atualiza o estado. */
@@ -295,40 +364,25 @@ class AudioController(context: Context) : AutoCloseable {
     }
 
     private fun applyLane(index: Int, lane: LaneState) {
-        when (index) {
-            0 -> {
-                engine.setParam(NativeEngine.PARAM_LANE0_ACTIVE, if (lane.active) 1f else 0f)
-                engine.setParam(NativeEngine.PARAM_LANE0_PAN_ROUTE, lane.panRoute.toFloat())
-                engine.setParam(NativeEngine.PARAM_LANE0_DESTRUCTION, lane.destruction)
-                engine.setParam(NativeEngine.PARAM_LANE0_CUT_RATE, lane.cutRate)
-                engine.setParam(NativeEngine.PARAM_LANE0_SILENCE_RATIO, lane.silenceRatio)
-                engine.setParam(NativeEngine.PARAM_LANE0_LEVEL, lane.level)
-            }
-            1 -> {
-                engine.setParam(NativeEngine.PARAM_LANE1_ACTIVE, if (lane.active) 1f else 0f)
-                engine.setParam(NativeEngine.PARAM_LANE1_PAN_ROUTE, lane.panRoute.toFloat())
-                engine.setParam(NativeEngine.PARAM_LANE1_DESTRUCTION, lane.destruction)
-                engine.setParam(NativeEngine.PARAM_LANE1_CUT_RATE, lane.cutRate)
-                engine.setParam(NativeEngine.PARAM_LANE1_SILENCE_RATIO, lane.silenceRatio)
-                engine.setParam(NativeEngine.PARAM_LANE1_LEVEL, lane.level)
-            }
-            2 -> {
-                engine.setParam(NativeEngine.PARAM_LANE2_ACTIVE, if (lane.active) 1f else 0f)
-                engine.setParam(NativeEngine.PARAM_LANE2_PAN_ROUTE, lane.panRoute.toFloat())
-                engine.setParam(NativeEngine.PARAM_LANE2_DESTRUCTION, lane.destruction)
-                engine.setParam(NativeEngine.PARAM_LANE2_CUT_RATE, lane.cutRate)
-                engine.setParam(NativeEngine.PARAM_LANE2_SILENCE_RATIO, lane.silenceRatio)
-                engine.setParam(NativeEngine.PARAM_LANE2_LEVEL, lane.level)
-            }
-            3 -> {
-                engine.setParam(NativeEngine.PARAM_LANE3_ACTIVE, if (lane.active) 1f else 0f)
-                engine.setParam(NativeEngine.PARAM_LANE3_PAN_ROUTE, lane.panRoute.toFloat())
-                engine.setParam(NativeEngine.PARAM_LANE3_DESTRUCTION, lane.destruction)
-                engine.setParam(NativeEngine.PARAM_LANE3_CUT_RATE, lane.cutRate)
-                engine.setParam(NativeEngine.PARAM_LANE3_SILENCE_RATIO, lane.silenceRatio)
-                engine.setParam(NativeEngine.PARAM_LANE3_LEVEL, lane.level)
-            }
-        }
+        val i = index.coerceIn(0, 3)
+        engine.setParam(NativeEngine.PARAM_LANE_ACTIVE[i], if (lane.active) 1f else 0f)
+        engine.setParam(NativeEngine.PARAM_LANE_PAN_ROUTE[i], lane.panRoute.toFloat())
+        engine.setParam(NativeEngine.PARAM_LANE_DESTRUCTION[i], lane.destruction)
+        engine.setParam(NativeEngine.PARAM_LANE_CUT_RATE[i], lane.cutRate)
+        engine.setParam(NativeEngine.PARAM_LANE_SILENCE_RATIO[i], lane.silenceRatio)
+        engine.setParam(NativeEngine.PARAM_LANE_LEVEL[i], lane.level)
+
+        engine.setParam(NativeEngine.PARAM_LANE_KILLSWITCH[i], if (lane.killswitch) 1f else 0f)
+        engine.setParam(NativeEngine.PARAM_LANE_CLOCK[i], if (lane.clockRunning) 1f else 0f)
+        engine.setParam(NativeEngine.PARAM_LANE_SOURCE_MODE[i], lane.sourceMode.toFloat())
+        engine.setParam(NativeEngine.PARAM_LANE_SAMPLE_SPEED[i], lane.sampleSpeed)
+        engine.setParam(NativeEngine.PARAM_LANE_LOOP_START[i], lane.loopStart)
+        engine.setParam(NativeEngine.PARAM_LANE_LOOP_LENGTH[i], lane.loopLength)
+        engine.setParam(NativeEngine.PARAM_LANE_RETRIGGER[i], if (lane.retrigger) 1f else 0f)
+        engine.setParam(NativeEngine.PARAM_LANE_EUCLIDEAN_STEPS[i], lane.euclideanSteps.toFloat())
+        engine.setParam(NativeEngine.PARAM_LANE_EUCLIDEAN_EVENTS[i], lane.euclideanEvents.toFloat())
+        engine.setParam(NativeEngine.PARAM_LANE_CUTOFF[i], lane.cutoffHz)
+        engine.setParam(NativeEngine.PARAM_LANE_RESONANCE[i], lane.resonance)
     }
 
     // Convenience setters for UI
@@ -354,6 +408,92 @@ class AudioController(context: Context) : AutoCloseable {
 
     fun setLaneLevel(index: Int, value: Float) {
         setLane(index) { copy(level = value.coerceIn(0f, 1f)) }
+    }
+
+    // --- Fase 6: killswitch, clock, sampler e timbre por lane -------------
+
+    fun setLaneKillswitch(index: Int, on: Boolean) {
+        setLane(index) { copy(killswitch = on) }
+    }
+
+    fun setLaneClockRunning(index: Int, on: Boolean) {
+        setLane(index) { copy(clockRunning = on) }
+    }
+
+    fun setLaneSourceMode(index: Int, mode: Int) {
+        setLane(index) { copy(sourceMode = mode.coerceIn(0, 2)) }
+    }
+
+    fun setLaneSampleSpeed(index: Int, speed: Float) {
+        setLane(index) { copy(sampleSpeed = speed.coerceIn(-2f, 2f)) }
+    }
+
+    fun setLaneLoopStart(index: Int, value: Float) {
+        setLane(index) { copy(loopStart = value.coerceIn(0f, 0.99f)) }
+    }
+
+    fun setLaneLoopLength(index: Int, value: Float) {
+        setLane(index) { copy(loopLength = value.coerceIn(0.005f, 1f)) }
+    }
+
+    fun setLaneRetrigger(index: Int, on: Boolean) {
+        setLane(index) { copy(retrigger = on) }
+    }
+
+    fun setLaneEuclidean(index: Int, steps: Int, events: Int) {
+        setLane(index) {
+            val s = steps.coerceIn(1, 32)
+            copy(euclideanSteps = s, euclideanEvents = events.coerceIn(0, s))
+        }
+    }
+
+    fun setLaneCutoff(index: Int, hz: Float) {
+        setLane(index) { copy(cutoffHz = hz.coerceIn(20f, 18000f)) }
+    }
+
+    fun setLaneResonance(index: Int, q: Float) {
+        setLane(index) { copy(resonance = q.coerceIn(0.5f, 24f)) }
+    }
+
+    /**
+     * Descodifica MP3/WAV/OGG/FLAC de [uri] e carrega no buffer nativo da lane.
+     * Corre em Dispatchers.IO; nunca bloqueia o thread de audio.
+     */
+    fun loadSample(laneIndex: Int, uri: Uri) {
+        val index = laneIndex.coerceIn(0, 3)
+        sampleScope.launch {
+            val pcm = SampleDecoder.decode(appContext, uri)
+            if (pcm == null || pcm.isEmpty()) {
+                _state.update { it.copy(error = "Falha ao descodificar a amostra") }
+                return@launch
+            }
+            val frames = pcm.size.coerceAtMost(MAX_SAMPLE_FRAMES)
+            engine.loadLaneSample(index, pcm, frames)
+
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "SAMPLE"
+            _state.update { st ->
+                val lanes = st.lanes.toMutableList()
+                lanes[index] = lanes[index].copy(
+                    sampleName = name,
+                    sampleLoaded = true,
+                    sourceMode = NativeEngine.SOURCE_SAMPLE,
+                )
+                st.copy(lanes = lanes)
+            }
+            applyLane(index, _state.value.lanes[index])
+        }
+    }
+
+    fun clearSample(laneIndex: Int) {
+        val index = laneIndex.coerceIn(0, 3)
+        engine.clearLaneSample(index)
+        setLane(index) {
+            copy(
+                sampleName = "NATIVO",
+                sampleLoaded = false,
+                sourceMode = NativeEngine.SOURCE_SYNTH,
+            )
+        }
     }
 
     // --- Hybrid Button Logic ----------------------------------------------
@@ -506,6 +646,14 @@ class AudioController(context: Context) : AutoCloseable {
         engine.setParam(NativeEngine.PARAM_MASTER_DB, state.masterDb)
         engine.setParam(NativeEngine.PARAM_CEILING_DB, state.ceilingDb)
         engine.setParam(NativeEngine.PARAM_FEEDBACK_GAIN, state.feedbackGain)
+        engine.setParam(NativeEngine.PARAM_INSTABILITY, state.instability)
+
+        // Granular
+        engine.setParam(NativeEngine.PARAM_GRANULAR_SIZE_MS, state.granularSizeMs)
+        engine.setParam(NativeEngine.PARAM_GRANULAR_DENSITY, state.granularDensity)
+        engine.setParam(NativeEngine.PARAM_GRANULAR_PITCH_SPREAD, state.granularPitchSpread)
+        engine.setParam(NativeEngine.PARAM_GRANULAR_POSITION_SPRAY, state.granularPositionSpray)
+        engine.setParam(NativeEngine.PARAM_GRANULAR_MIX, state.granularMix)
 
         for (i in 0..3) {
             applyLane(i, state.lanes[i])
@@ -546,6 +694,7 @@ class AudioController(context: Context) : AutoCloseable {
     override fun close() {
         if (closed) return
         closed = true
+        sampleScope.cancel()
         abandonFocus()
         engine.close()
     }
